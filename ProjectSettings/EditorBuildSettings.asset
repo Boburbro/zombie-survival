@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1045 &1
+EditorBuildSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Scenes/MainMenu.unity
+    guid: b7c55137f521ea50f8175658a0a8c9b6
+  - enabled: 1
+    path: Assets/Scenes/Lobby.unity
+    guid: 8d4e717b612498b59b28c857fd8d2b83
+  - enabled: 1
+    path: Assets/Scenes/SurvivalMap.unity
+    guid: 66e5b7f521f647c0e91d2bf29d6af327
+  m_configObjects:
+    com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

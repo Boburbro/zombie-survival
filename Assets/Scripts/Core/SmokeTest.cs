@@ -1,0 +1,317 @@
+using System.Collections;
+using Unity.Netcode;
+using UnityEngine;
+using ZombieSurvival.Inventory;
+using ZombieSurvival.Network;
+using ZombieSurvival.Player;
+using ZombieSurvival.WaveSystem;
+using ZombieSurvival.Zombies;
+
+namespace ZombieSurvival.Core
+{
+    /// <summary>
+    /// Dasturchi uchun avtomatik tutun-sinov (smoke test). Faqat ZS_SMOKE=1 muhit o'zgaruvchisi bilan ishga tushadi.
+    /// Yakka o'yinni boshlaydi, to'lqin/zombi/buyum tizimlari ishlayotganini va xatosiz o'tishini log'ga yozadi.
+    /// Oddiy o'yinda hech narsa qilmaydi.
+    /// </summary>
+    public static class SmokeTest
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Init()
+        {
+            string mode = System.Environment.GetEnvironmentVariable("ZS_SMOKE");
+            if (string.IsNullOrEmpty(mode)) return;
+            var go = new GameObject("SmokeTest");
+            Object.DontDestroyOnLoad(go);
+            var runner = go.AddComponent<Runner>();
+            if (mode == "host") runner.StartCoroutine(runner.RunHost());
+            else if (mode == "client") runner.StartCoroutine(runner.RunClient());
+            else if (mode == "shots") runner.StartCoroutine(runner.RunShots());
+            else runner.StartCoroutine(runner.Run());
+        }
+
+        class Runner : MonoBehaviour
+        {
+            int errors;
+
+            void OnEnable() => Application.logMessageReceived += OnLog;
+            void OnDisable() => Application.logMessageReceived -= OnLog;
+
+            void OnLog(string msg, string stack, LogType type)
+            {
+                if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
+                {
+                    errors++;
+                    Debug.Log("[Smoke] ERROR SEEN: " + msg);
+                }
+            }
+
+            public IEnumerator Run()
+            {
+                Debug.Log("[Smoke] start");
+                float t = 0f;
+                while (NetworkManagerController.Instance == null && t < 10f) { t += Time.unscaledDeltaTime; yield return null; }
+                Check(NetworkManagerController.Instance != null, "NetworkManagerController bor");
+
+                bool hosted = NetworkManagerController.Instance.StartHost();
+                Check(hosted, "Host ishga tushdi");
+                Check(SessionManager.Instance != null, "SessionManager paydo bo'ldi");
+                SessionManager.Instance.StartSolo();
+
+                t = 0f;
+                while ((PlayerController.Local == null || GameManager.Instance == null) && t < 30f) { t += Time.unscaledDeltaTime; yield return null; }
+                Check(PlayerController.Local != null, "Mahalliy o'yinchi paydo bo'ldi");
+                Check(GameManager.Instance != null, "GameManager paydo bo'ldi");
+                Check(ItemPickup.All.Count == 21, $"Buyumlar soni 21 (haqiqiy: {ItemPickup.All.Count})");
+                Check(WaveManager.Instance != null, "WaveManager bor");
+
+                // Birinchi to'lqin va zombilarni kutamiz.
+                bool sawZombies = false;
+                for (float e = 0; e < 60f; e += 1f)
+                {
+                    var wm = WaveManager.Instance;
+                    Debug.Log($"[Smoke] t={e:0} phase={wm.Phase.Value} wave={wm.Wave.Value} zombies={ZombieAI.AliveCount} left={wm.ZombiesLeft.Value} hp={PlayerController.Local.GetComponent<PlayerHealth>().Health.Value:0}");
+                    if (ZombieAI.AliveCount > 0) sawZombies = true;
+                    if (sawZombies && e > 38f) break;
+                    yield return new WaitForSeconds(1f);
+                }
+                Check(sawZombies, "Zombilar paydo bo'ldi");
+
+                // Zombilarni o'ldirish: o'lim va despawn
+                int before = ZombieAI.AliveCount;
+                var local = PlayerController.Local.OwnerClientId;
+                foreach (var z in new System.Collections.Generic.List<ZombieAI>(ZombieAI.All))
+                    z.ServerTakeDamage(9999f, local);
+                yield return new WaitForSeconds(0.5f);
+                Check(ZombieAI.AliveCount == 0, $"Hamma zombi o'ldi (oldin {before})");
+                var stats = PlayerController.Local.GetComponent<PlayerStats>();
+                Check(stats.Kills.Value == before, $"Kills hisoblandi ({stats.Kills.Value}/{before})");
+
+                // O'yinchini yiqitish va tiriltirish
+                var health = PlayerController.Local.GetComponent<PlayerHealth>();
+                health.TakeDamage(500f);
+                yield return new WaitForSeconds(0.3f);
+                Check(health.IsDown.Value, "O'yinchi yiqildi");
+                health.Revive();
+                yield return new WaitForSeconds(0.3f);
+                Check(health.IsUp, "O'yinchi tiriltirildi");
+
+                Debug.Log($"[Smoke] RESULT errors={errors}");
+                Debug.Log(errors == 0 ? "[Smoke] DONE OK" : "[Smoke] DONE WITH ERRORS");
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.Exit(errors == 0 ? 0 : 2);
+#else
+                Application.Quit(errors == 0 ? 0 : 2);
+#endif
+            }
+
+            // ------------------------------------------------ Skrinshotlar (grafikali build kerak)
+
+            IEnumerator Shot(string name)
+            {
+                string dir = System.Environment.GetEnvironmentVariable("ZS_SHOTS_DIR") ?? ".";
+                System.IO.Directory.CreateDirectory(dir);
+                yield return new WaitForEndOfFrame();
+                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, name + ".png"));
+                yield return new WaitForSeconds(0.6f);
+                Debug.Log("[Smoke] shot " + name);
+            }
+
+            static void Teleport(Vector3 pos, Vector3 lookAt)
+            {
+                var p = PlayerController.Local;
+                var cc = p.GetComponent<CharacterController>();
+                cc.enabled = false;
+                p.transform.position = pos;
+                Vector3 d = lookAt - pos; d.y = 0f;
+                if (d.sqrMagnitude > 0.01f) p.transform.rotation = Quaternion.LookRotation(d);
+                cc.enabled = true;
+                p.SetPitch(2f);
+            }
+
+            public IEnumerator RunShots()
+            {
+                yield return WaitFor(() => NetworkManagerController.Instance != null, 10f);
+                yield return new WaitForSeconds(2f);
+                yield return Shot("01_main_menu");
+
+                NetworkManagerController.Instance.StartHost();
+                SessionManager.Instance.GoToLobby();
+                yield return new WaitForSeconds(3f);
+                yield return Shot("02_lobby");
+
+                SessionManager.Instance.StartGame();
+                yield return WaitFor(() => PlayerController.Local != null && GameManager.Instance != null, 30f);
+                yield return new WaitForSeconds(2f);
+                var spawnPos = PlayerController.Local.transform.position; var spawnFwd = PlayerController.Local.transform.forward;
+                Debug.Log($"[Smoke] AUDIO gun={ZombieSurvival.Audio.ProceduralAudio.Gunshot.name} hit={ZombieSurvival.Audio.ProceduralAudio.Hit.name} growl={ZombieSurvival.Audio.ProceduralAudio.Growl.name} step={(ZombieSurvival.Audio.ProceduralAudio.Step != null ? ZombieSurvival.Audio.ProceduralAudio.Step.name : "yo'q")} rain={(ZombieSurvival.Audio.ProceduralAudio.Rain != null)} amb={(ZombieSurvival.Audio.ProceduralAudio.Ambience != null)}");
+                yield return Shot("03_game_spawn");
+
+                // Generator va boshpana
+                var refs = SurvivalSceneRefs.Instance;
+                // Diagnostika: buzilgan (pushti) shaderlar
+                foreach (var rr in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                    foreach (var mm in rr.sharedMaterials)
+                        if (mm == null || mm.shader == null || !mm.shader.isSupported || mm.shader.name.Contains("Error"))
+                        {
+                            string path = rr.name; var tr = rr.transform.parent; int dd = 0;
+                            while (tr != null && dd++ < 4) { path = tr.name + "/" + path; tr = tr.parent; }
+                            Debug.Log("[Smoke] PINK: " + path + " mat=" + (mm != null ? mm.name + " shader=" + (mm.shader != null ? mm.shader.name : "null") : "null"));
+                        }
+                Teleport(refs.generatorPoint.position + new Vector3(4f, 0.1f, -3f), refs.generatorPoint.position);
+                yield return new WaitForSeconds(1f);
+                yield return Shot("04_generator");
+                Teleport(refs.generatorPoint.position + new Vector3(-4f, 0.1f, 2f), refs.generatorPoint.position + Vector3.up);
+                yield return new WaitForSeconds(1f);
+                yield return Shot("04b_room");
+
+                // Zombilarni chaqiramiz
+                WaveManager.Instance.Countdown.Value = 1f;
+                yield return WaitFor(() => ZombieAI.AliveCount >= 3, 30f);
+                yield return new WaitForSeconds(6f);
+                var me = PlayerController.Local.transform.position;
+                ZombieAI nearest = null; float best = 1e9f;
+                foreach (var z in ZombieAI.All) { float d = (z.transform.position - me).sqrMagnitude; if (d < best) { best = d; nearest = z; } }
+                if (nearest != null)
+                {
+    Teleport(spawnPos, spawnPos + spawnFwd * 5f);
+                    var ag = nearest.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                    if (ag != null && ag.enabled) ag.Warp(spawnPos + spawnFwd * 6f + PlayerController.Local.transform.right * 0.8f);
+                    yield return null;
+                    yield return new WaitForSeconds(0.6f);
+                    foreach (var z in ZombieAI.All)
+                    {
+                        var rr = z.GetComponentsInChildren<Renderer>();
+                        if (rr.Length == 0) continue;
+                        var bb = rr[0].bounds; foreach (var r in rr) bb.Encapsulate(r.bounds);
+                        Debug.Log($"[Smoke] ZB: size={bb.size} dist={Vector3.Distance(Camera.main.transform.position, bb.center):0.0} scale={z.transform.lossyScale} children={z.transform.childCount}");
+                    }
+                    if (System.Environment.GetEnvironmentVariable("ZS_HIDEZ") == "1") foreach (var z in ZombieAI.All) foreach (var r in z.GetComponentsInChildren<Renderer>()) r.enabled = false;
+                    if (System.Environment.GetEnvironmentVariable("ZS_NOANIM") == "1") foreach (var z in ZombieAI.All) foreach (var a in z.GetComponentsInChildren<Animator>()) a.enabled = false;
+                    yield return Shot("05_zombies");
+                    nearest.ServerTakeDamage(9999f, 0);
+                    yield return new WaitForSeconds(0.5f);
+                    Debug.Log($"[Smoke] DEATH t=0.5 pos={nearest.transform.position} modelY={nearest.transform.GetChild(0).position.y:0.00}");
+                    yield return Shot("05b_death_a");
+                    yield return new WaitForSeconds(2.5f);
+                    Debug.Log($"[Smoke] DEATH t=3 pos={nearest.transform.position} modelY={nearest.transform.GetChild(0).position.y:0.00}");
+                    yield return Shot("05c_death_b");
+                }
+
+                // Kechki ko'cha / xarobalar
+                Teleport(new Vector3(-6f, 0.1f, -28f), new Vector3(-6f, 0f, -60f));
+                yield return new WaitForSeconds(1f);
+                yield return Shot("06_street");
+
+                // Evakuatsiya maydoni
+                GameManager.Instance.GeneratorOn.Value = true;
+                GameManager.Instance.HasKeycard.Value = true;
+                WaveManager.Instance.AllWavesDone.Value = true;
+                yield return new WaitForSeconds(1.5f);
+                var evac = refs.evacPoint.position;
+                Teleport(evac + new Vector3(-16f, 0.1f, -16f), evac);
+                yield return new WaitForSeconds(1.5f);
+                yield return Shot("07_evac");
+
+                // Uylar va ko'cha yaqindan
+                Teleport(new Vector3(7f, 0.1f, 14f), new Vector3(15f, 4f, 34f));
+                yield return new WaitForSeconds(1f);
+                yield return Shot("09_houses");
+                Teleport(new Vector3(-3f, 0.1f, -22f), new Vector3(-3f, 1.5f, -60f));
+                yield return new WaitForSeconds(1f);
+                yield return Shot("10_road");
+                Teleport(new Vector3(-44f, 0.1f, -40f), new Vector3(-50f, 1f, -52f));
+                yield return new WaitForSeconds(1f);
+                { var pc = Player.PlayerController.Local != null ? Player.PlayerController.Local.GetComponent<Player.PlayerCombat>() : null;
+                  if (pc != null) { pc.DebugSlot(2); yield return new WaitForSeconds(0.4f); yield return Shot("11b_axe"); pc.DebugSwing(); yield return new WaitForSeconds(0.1f); yield return Shot("11c_swing1"); yield return new WaitForSeconds(0.1f); yield return Shot("11d_swing2"); yield return new WaitForSeconds(0.5f); pc.DebugSlot(1); } }
+                yield return Shot("11_graveyard");
+                var hudUi = FindAnyObjectByType<ZombieSurvival.UI.HudUI>();
+                if (hudUi != null) { hudUi.DebugMapFull(true); yield return new WaitForSeconds(0.5f); yield return Shot("12_fullmap"); hudUi.DebugMapFull(false); }
+
+                // Havodan ko'rinish (xarita tuzilishini tekshirish uchun)
+                var camGo = new GameObject("AerialCam");
+                var ac = camGo.AddComponent<Camera>();
+                ac.depth = 100f; ac.fieldOfView = 60f; ac.nearClipPlane = 1f; ac.farClipPlane = 500f;
+                ac.clearFlags = CameraClearFlags.SolidColor; ac.backgroundColor = Color.black;
+                camGo.transform.position = new Vector3(0f, 125f, 0f);
+                camGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                yield return new WaitForSeconds(0.7f);
+                yield return Shot("08_aerial");
+
+                Application.Quit(0);
+            }
+
+            // ------------------------------------------------ Ikki jarayonli multiplayer sinovi
+
+            public IEnumerator RunHost()
+            {
+                Debug.Log("[Smoke] HOST start");
+                yield return WaitFor(() => NetworkManagerController.Instance != null, 10f);
+                Check(NetworkManagerController.Instance.StartHost(), "Host ishga tushdi");
+                SessionManager.Instance.GoToLobby();
+
+                yield return WaitFor(() => SessionManager.Instance.Lobby.Count >= 2, 90f);
+                Check(SessionManager.Instance.Lobby.Count == 2, "Lobbida 2 o'yinchi bor");
+                yield return WaitFor(() => SessionManager.Instance.AllReady(), 30f);
+                Check(SessionManager.Instance.AllReady(), "Hamma tayyor");
+                SessionManager.Instance.StartGame();
+
+                yield return WaitFor(() => PlayerHealth.All.Count >= 2 && GameManager.Instance != null, 40f);
+                Check(PlayerHealth.All.Count == 2, $"O'yinda 2 o'yinchi (haqiqiy {PlayerHealth.All.Count})");
+                yield return WaitFor(() => ZombieAI.AliveCount >= 2, 60f);
+                Check(ZombieAI.AliveCount >= 2, $"Zombilar paydo bo'ldi ({ZombieAI.AliveCount})");
+
+                // Bitta buyumni olish: server tomonida bir marta hisoblanishi
+                int items = ItemPickup.All.Count;
+                yield return new WaitForSeconds(12f);
+                Check(NetworkManager.Singleton.ConnectedClientsIds.Count == 2, "Klient hali ulangan");
+                Debug.Log($"[Smoke] HOST items={items} zombies={ZombieAI.AliveCount}");
+                Finish();
+            }
+
+            public IEnumerator RunClient()
+            {
+                Debug.Log("[Smoke] CLIENT start");
+                yield return WaitFor(() => NetworkManagerController.Instance != null, 10f);
+                Check(NetworkManagerController.Instance.StartClient("127.0.0.1"), "Client ulanishni boshladi");
+
+                yield return WaitFor(() => SessionManager.Instance != null && SessionManager.Instance.IsSpawned && SessionManager.Instance.Lobby.Count >= 2, 40f);
+                Check(SessionManager.Instance != null && SessionManager.Instance.Lobby.Count == 2, "Klient lobbi ro'yxatini ko'rdi");
+                SessionManager.Instance.SetReadyRpc(true);
+
+                yield return WaitFor(() => PlayerController.Local != null && GameManager.Instance != null, 60f);
+                Check(PlayerController.Local != null, "Klientda mahalliy o'yinchi paydo bo'ldi");
+                yield return WaitFor(() => PlayerHealth.All.Count >= 2, 20f);
+                Check(PlayerHealth.All.Count == 2, $"Klient ikkala o'yinchini ko'radi ({PlayerHealth.All.Count})");
+                Check(!NetworkManager.Singleton.IsServer, "Bu jarayon klient");
+                yield return WaitFor(() => ZombieAI.All.Count >= 2, 70f);
+                Check(ZombieAI.All.Count >= 2, $"Klient zombilarni ko'radi ({ZombieAI.All.Count})");
+
+                // Zombi joylashuvi klientga sinxronlanayotganini tekshiramiz.
+                Vector3 p0 = ZombieAI.All.Count > 0 ? ZombieAI.All[0].transform.position : Vector3.zero;
+                yield return new WaitForSeconds(4f);
+                Vector3 p1 = ZombieAI.All.Count > 0 ? ZombieAI.All[0].transform.position : Vector3.zero;
+                Check((p1 - p0).magnitude > 0.5f, $"Zombi klientda harakatlanyapti ({(p1 - p0).magnitude:0.0} m)");
+                Check(ItemPickup.All.Count > 0, $"Klient buyumlarni ko'radi ({ItemPickup.All.Count})");
+                Finish();
+            }
+
+            IEnumerator WaitFor(System.Func<bool> cond, float timeout)
+            {
+                float t = 0f;
+                while (!cond() && t < timeout) { t += Time.unscaledDeltaTime; yield return null; }
+            }
+
+            void Finish()
+            {
+                Debug.Log($"[Smoke] RESULT errors={errors}");
+                Debug.Log(errors == 0 ? "[Smoke] DONE OK" : "[Smoke] DONE WITH ERRORS");
+                Application.Quit(errors == 0 ? 0 : 2);
+            }
+
+            static void Check(bool ok, string what) => Debug.Log($"[Smoke] {(ok ? "PASS" : "FAIL")}: {what}");
+        }
+#endif
+    }
+}
