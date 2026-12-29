@@ -22,7 +22,14 @@ namespace ZombieSurvival.WaveSystem
         const float BreakTime = 15f;
         const int MaxAliveAtOnce = 12;
         static readonly int[] WaveSizes = { 5, 8, 12, 16, 20 };
-        static readonly string[] WaveNames = { "First Contact", "The Threat", "Night Attack", "The Horde", "Final Escape" };
+        static readonly string[] WaveNames =
+        {
+            Loc.Both("Birinchi to'qnashuv", "First Contact"),
+            Loc.Both("Xavf yaqin", "The Threat"),
+            Loc.Both("Tungi hujum", "Night Attack"),
+            Loc.Both("To'da", "The Horde"),
+            Loc.Both("So'nggi imkon", "Final Escape"),
+        };
 
         public NetworkVariable<int> Wave = new NetworkVariable<int>(0);
         public NetworkVariable<WavePhase> Phase = new NetworkVariable<WavePhase>(WavePhase.Prep);
@@ -30,12 +37,25 @@ namespace ZombieSurvival.WaveSystem
         public NetworkVariable<int> ZombiesLeft = new NetworkVariable<int>(0);
         public NetworkVariable<bool> AllWavesDone = new NetworkVariable<bool>(false);
 
+        const float BriefingMaxWait = 60f; // kimdir oynani ochiq qoldirsa ham o'yin boshlanadi
+        float briefingWait;
+
+        /// <summary>Server: kimdir hali topshiriq ekranini o'qiyapti, taymerlar turadi.</summary>
+        public bool WaitingForBriefing => Phase.Value == WavePhase.Prep && briefingWait < BriefingMaxWait && AnyoneReading();
+
+        public static bool AnyoneReading()
+        {
+            if (PlayerHealth.All.Count == 0) return true;
+            foreach (var p in PlayerHealth.All) if (!p.GetComponent<PlayerController>().Briefed.Value) return true;
+            return false;
+        }
+
         ZombieSpawner spawner;
         readonly Queue<ZombieType> queue = new Queue<ZombieType>();
         float spawnTimer;
 
         public static string NameOfWave(int wave) =>
-            wave >= 1 && wave <= WaveNames.Length ? WaveNames[wave - 1] : "";
+            wave >= 1 && wave <= WaveNames.Length ? Loc.Pick(WaveNames[wave - 1]) : "";
 
         void Awake()
         {
@@ -49,7 +69,6 @@ namespace ZombieSurvival.WaveSystem
             {
                 Phase.Value = WavePhase.Prep;
                 Countdown.Value = PrepTime;
-                GameManager.Instance?.AnnounceRpc("Prepare! The first wave is coming...");
             }
         }
 
@@ -67,6 +86,7 @@ namespace ZombieSurvival.WaveSystem
             switch (Phase.Value)
             {
                 case WavePhase.Prep:
+                    if (WaitingForBriefing) { briefingWait += Time.deltaTime; break; }
                     Countdown.Value -= Time.deltaTime;
                     if (Countdown.Value <= 0f) StartWave(1);
                     break;
@@ -101,7 +121,7 @@ namespace ZombieSurvival.WaveSystem
 
             ZombiesLeft.Value = queue.Count;
             spawnTimer = 0.5f;
-            GameManager.Instance?.AnnounceRpc($"Wave {number}/{TotalWaves}: {NameOfWave(number)}");
+            GameManager.Instance?.AnnounceRpc(Loc.Both($"{number}-to'lqin boshlandi!", $"Wave {number} has started!"));
         }
 
         void TickFighting()
@@ -124,13 +144,13 @@ namespace ZombieSurvival.WaveSystem
                 {
                     Phase.Value = WavePhase.Done;
                     AllWavesDone.Value = true;
-                    GameManager.Instance?.AnnounceRpc("All waves survived! Repair the generator and reach the evacuation point.");
+                    GameManager.Instance?.AnnounceRpc(Loc.Both("Hamma to'lqinlardan omon qoldingiz! Qolgan vazifalarni bajaring.", "All waves survived! Finish the remaining objectives."));
                 }
                 else
                 {
                     Phase.Value = WavePhase.Break;
                     Countdown.Value = BreakTime;
-                    GameManager.Instance?.AnnounceRpc($"Wave {Wave.Value} cleared! Next wave in {Mathf.RoundToInt(BreakTime)}s.");
+                    GameManager.Instance?.AnnounceRpc(Loc.Both($"{Wave.Value}-to'lqin yengildi!", $"Wave {Wave.Value} cleared!"));
                 }
             }
         }

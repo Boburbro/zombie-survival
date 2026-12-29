@@ -24,8 +24,7 @@ namespace ZombieSurvival.Player
         [SerializeField] AudioListener audioListener;
         [SerializeField] Light flashlight;
         [SerializeField] GameObject viewModel;           // faqat o'zimizga ko'rinadigan qurol
-        [SerializeField] Renderer[] tintRenderers;
-        [SerializeField] Animator bodyAnimator;   // odam modeli animatori (ixtiyoriy)
+        [SerializeField] HeroRig[] heroes;               // GameSettings.HeroNames tartibida
         Vector3 animLastPos;
         float animSpeed;
 
@@ -44,6 +43,10 @@ namespace ZombieSurvival.Player
         public NetworkVariable<bool> FlashlightOn = new NetworkVariable<bool>(
             true, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
+        /// <summary>O'yinchi topshiriq ekranini yopgan. Hamma yopmaguncha birinchi to'lqin taymeri turadi.</summary>
+        public NetworkVariable<bool> Briefed = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
         public float Stamina { get; private set; }
         public float MaxStamina => maxStamina;
         public Transform CameraRoot => cameraRoot;
@@ -55,13 +58,18 @@ namespace ZombieSurvival.Player
         float pitch;
         public void SetPitch(float p) { pitch = p; }
         float stepTimer;
-        float camHeight = 1.6f;
-        float camRoll;
+        const float EyeHeight = 1.6f;
+        PlayerCombat combat;
+        HeroRig hero;
+        Light downLight;      // yiqilganda gavdani yoritadigan kuchsiz nur (faqat o'zimizda)
+        float downView;       // 0 = ko'zdan, 1 = tashqaridan ko'rinish
+        float downYaw;
 
         void Awake()
         {
             controller = GetComponent<CharacterController>();
             health = GetComponent<PlayerHealth>();
+            combat = GetComponent<PlayerCombat>();
             Stamina = maxStamina;
         }
 
@@ -96,10 +104,13 @@ namespace ZombieSurvival.Player
 
         void ApplyColor()
         {
-            Color c = GameSettings.HeroColor(ColorIndex.Value);
-            foreach (var r in tintRenderers)
-                if (r != null) r.material.color = c;
+            if (heroes == null || heroes.Length == 0) return;
+            int k = Mathf.Abs(ColorIndex.Value) % heroes.Length;
+            for (int i = 0; i < heroes.Length; i++) heroes[i].gameObject.SetActive(i == k);
+            hero = heroes[k];
         }
+
+        public void PlaySwing() { if (hero != null) hero.PlaySwing(); }
 
         void ApplyFlashlight()
         {
@@ -108,36 +119,24 @@ namespace ZombieSurvival.Player
 
         void Update()
         {
-            if (bodyAnimator != null)
+            bool down = !health.IsUp;
+            // O'z tanamiz faqat yiqilganda ko'rinadi (kamera tashqariga chiqadi)
+            bool showBody = down && downView > 0.15f; // kamera boshdan chiqqach
+            if (IsOwner && body.gameObject.activeSelf != showBody) body.gameObject.SetActive(showBody);
+            if (hero != null && body.gameObject.activeInHierarchy)
             {
-                float sp = (transform.position - animLastPos).magnitude / Mathf.Max(Time.deltaTime, 0.0001f);
-                animLastPos = transform.position;
-                animSpeed = Mathf.Lerp(animSpeed, sp, Time.deltaTime * 8f);
-                bodyAnimator.SetFloat("Speed", animSpeed);
-                bodyAnimator.speed = animSpeed > 0.3f ? Mathf.Clamp(animSpeed / 3.2f, 0.6f, 1.8f) : 1f;
+                Vector3 step = transform.position - animLastPos; step.y = 0f;
+                animSpeed = Mathf.Lerp(animSpeed, step.magnitude / Mathf.Max(Time.deltaTime, 0.0001f), Time.deltaTime * 8f);
+                hero.SetState(animSpeed, health.IsDown.Value, health.IsDead.Value, IsReviving(), combat.HeldSlot.Value);
             }
-            // Hamma klientda: yiqilgan o'yinchining tanasi yotadi.
-            if (body != null)
-            {
-                bool down = health != null && !health.IsUp;
-                var target = down ? Quaternion.Euler(-82f, 0f, 0f) : Quaternion.identity;
-                body.localRotation = Quaternion.Slerp(body.localRotation, target, Time.deltaTime * 6f);
-                body.localPosition = Vector3.Lerp(body.localPosition, down ? new Vector3(0, 0.25f, 0) : Vector3.zero, Time.deltaTime * 6f);
-            }
-            if (flashlight != null) flashlight.enabled = FlashlightOn.Value && health.IsUp;
+            animLastPos = transform.position;
+            if (flashlight != null) flashlight.enabled = FlashlightOn.Value && !down;
 
             if (!IsOwner) return;
 
-            bool downOwner = !health.IsUp;
-            camHeight = Mathf.Lerp(camHeight, downOwner ? 0.4f : 1.6f, Time.deltaTime * 4f);
-            camRoll = Mathf.Lerp(camRoll, downOwner ? 55f : 0f, Time.deltaTime * 4f);
-            cameraRoot.localPosition = new Vector3(0f, camHeight, 0f);
-
-            if (downOwner || HudUI.InputBlocked)
-            {
-                cameraRoot.localRotation = Quaternion.Euler(pitch, 0f, camRoll);
-                return;
-            }
+            if (viewModel != null && viewModel.activeSelf == down) viewModel.SetActive(!down);
+            UpdateDownView(down);
+            if (down || HudUI.InputBlocked) return;
 
             Look();
             Move();
@@ -148,13 +147,55 @@ namespace ZombieSurvival.Player
             }
         }
 
+        /// <summary>Yonidagi yiqilgan sherigini tiriltirayotgan o'yinchi cho'kkalab o'tiradi.</summary>
+        bool IsReviving()
+        {
+            if (!health.IsUp || animSpeed > 0.5f) return false;
+            foreach (var p in PlayerHealth.All)
+                if (p != health && p.IsDown.Value && p.GetComponent<RevivalSystem>().Progress.Value > 0f &&
+                    Vector3.Distance(p.transform.position, transform.position) < RevivalSystem.ReviveRange) return true;
+            return false;
+        }
+
+        /// <summary>Yiqilganda kamera ag'darilmaydi: ko'zdan silliq chiqib, tik holda qahramon atrofida sekin aylanadi.</summary>
+        void UpdateDownView(bool down)
+        {
+            if (down && downView <= 0f) downYaw = 150f; // orqaga tortiladi: qahramon doim kadrda qoladi
+            downView = Mathf.MoveTowards(downView, down ? 1f : 0f, Time.deltaTime / (down ? 1.1f : 0.35f));
+            Vector3 eye = transform.position + Vector3.up * EyeHeight;
+            Quaternion eyeRot = transform.rotation * Quaternion.Euler(pitch, 0f, 0f);
+            if (downLight != null) downLight.enabled = downView > 0f;
+            if (downView <= 0f) { cameraRoot.SetPositionAndRotation(eye, eyeRot); return; }
+
+            if (downLight == null)
+            {
+                downLight = new GameObject("DownLight").AddComponent<Light>();
+                downLight.transform.SetParent(transform, false);
+                downLight.transform.localPosition = new Vector3(0.8f, 2.6f, 1.4f);
+                downLight.type = LightType.Point; downLight.range = 7f; downLight.color = new Color(0.85f, 0.9f, 1f); downLight.shadows = LightShadows.Soft;
+            }
+            downLight.intensity = 9f * downView;
+
+            bool dead = health.IsDead.Value;
+            downYaw += Time.deltaTime * 10f;
+            Vector3 focus = transform.position + Vector3.up * (dead ? 0.35f : 0.75f);
+            // Orqadan, biroz tepadan boshlab atrofida aylanamiz; yo'lda devor bo'lsa kamera unga kirmaydi
+            Vector3 dir = transform.rotation * Quaternion.Euler(0f, downYaw, 0f) * new Vector3(0f, dead ? 0.85f : 0.42f, 1f).normalized;
+            float dist = dead ? 3.4f : 2.9f;
+            foreach (var h in Physics.SphereCastAll(focus, 0.2f, dir, dist, ~0, QueryTriggerInteraction.Ignore))
+                if (h.distance > 0f && h.collider.GetComponentInParent<NetworkObject>() == null) dist = Mathf.Min(dist, h.distance);
+            Vector3 pos = focus + dir * Mathf.Max(0.9f, dist);
+            float t = Mathf.SmoothStep(0f, 1f, downView);
+            cameraRoot.SetPositionAndRotation(Vector3.Lerp(eye, pos, t), Quaternion.Slerp(eyeRot, Quaternion.LookRotation(focus - pos), t));
+        }
+
         void Look()
         {
             if (Mouse.current == null) return;
             Vector2 delta = Mouse.current.delta.ReadValue() * GameSettings.Sensitivity;
             transform.Rotate(Vector3.up, delta.x);
             pitch = Mathf.Clamp(pitch - delta.y, -85f, 85f);
-            cameraRoot.localRotation = Quaternion.Euler(pitch, 0f, camRoll);
+            cameraRoot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
         }
 
         void Move()

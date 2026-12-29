@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
+using ZombieSurvival.Core;
 
 namespace ZombieSurvival.Inventory
 {
@@ -42,12 +43,12 @@ namespace ZombieSurvival.Inventory
         {
             switch (kind)
             {
-                case ItemKind.Medkit: return "Medkit";
-                case ItemKind.Battery: return "Battery";
-                case ItemKind.Metal: return "Metal scrap";
-                case ItemKind.Food: return "Food";
-                case ItemKind.Keycard: return "Keycard";
-                default: return "Ammo box";
+                case ItemKind.Medkit: return Loc.T("Aptechka", "Medkit");
+                case ItemKind.Battery: return Loc.T("Batareya", "Battery");
+                case ItemKind.Metal: return Loc.T("Metall", "Metal scrap");
+                case ItemKind.Food: return Loc.T("Ovqat", "Food");
+                case ItemKind.Keycard: return Loc.T("Kalit karta", "Keycard");
+                default: return Loc.T("O'q-dori", "Ammo box");
             }
         }
 

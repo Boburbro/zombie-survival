@@ -7,6 +7,7 @@ namespace ZombieSurvival.Player
     /// <summary>
     /// Salomatlik. Zarar, davolash va holatlarni faqat SERVER hisoblaydi (klient o'zi zararni belgilay olmaydi).
     /// Salomatlik 0 ga tushsa o'yinchi "yiqiladi" (IsDown): jamoadosh uni tiriltira oladi (RevivalSystem).
+    /// Tik turgan jamoadosh qolmagan bo'lsa (yakka o'yin ham shunday) yiqilmasdan, darhol halok bo'ladi.
     /// Tiriltirilmasa BleedTime tugagach o'yinchi halok bo'ladi (IsDead).
     /// </summary>
     public class PlayerHealth : NetworkBehaviour
@@ -55,6 +56,9 @@ namespace ZombieSurvival.Player
             HurtRpc();
             if (Health.Value <= 0f)
             {
+                bool helper = false;
+                foreach (var p in All) if (p != this && p.IsUp) { helper = true; break; }
+                if (!helper) { IsDead.Value = true; return; }
                 IsDown.Value = true;
                 BleedTimeLeft.Value = BleedOutTime;
             }

@@ -10,7 +10,7 @@ using ZombieSurvival.Zombies;
 namespace ZombieSurvival.Player
 {
     /// <summary>
-    /// Jang: o'qotar qurol (sichqoncha chap, hitscan), bolta (o'ng tugma), qayta o'qlash (R), medkit (H).
+    /// Jang: 1 = o'qotar qurol, 2 = lom (ikkalasi ham chap tugma), qayta o'qlash (R), medkit (H).
     /// Klient faqat "otdim" deb so'rov yuboradi; o'qning tegishi, zarar va o'q-dori hisobini SERVER qiladi.
     /// </summary>
     public class PlayerCombat : NetworkBehaviour
@@ -18,14 +18,21 @@ namespace ZombieSurvival.Player
         const float FireInterval = 0.12f;
         const float GunDamage = 20f;
         const float GunRange = 90f;
-        const float AxeInterval = 0.75f;
+        const float AxeInterval = 0.85f;
+        const float AxeWindup = 0.2f;   // qo'l ko'tarilgach zarba boshlanadigan payt (ovoz shu yerda)
+        const float AxeImpact = 0.37f;  // lom nishonga tegadigan payt (zarar shu yerda)
         const float AxeDamage = 55f;
         const float AxeReach = 3.2f;
 
         [SerializeField] Transform gunModel;
         [SerializeField] Transform axeModel;
+        [SerializeField] Animator meleeAnimator;   // qo'l + lom (birinchi shaxs)
         [SerializeField] Light muzzleLight;
         [SerializeField] Material tracerMaterial;
+
+        /// <summary>Boshqalarga ko'rinadigan qurol: 1 = miltiq, 2 = lom.</summary>
+        public NetworkVariable<int> HeldSlot = new NetworkVariable<int>(
+            1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
         PlayerHealth health;
         PlayerController controller;
@@ -36,16 +43,26 @@ namespace ZombieSurvival.Player
         float nextAxeLocal;
         float gunKick;
         float axeSwingT = -1f;
-        int slot = 1; // 1 = miltiq, 2 = bolta
+        bool axeSounded, axeStruck, slashNext;
+        float hitStop, camKick, camKickSide;
+        int slot = 1; // 1 = miltiq, 2 = lom
         float muzzleTimer;
-        Vector3 gunBasePos, axeBasePos;
+        Vector3 gunBasePos;
 
         // Server holat
         float nextFireServer;
         float nextAxeServer;
 
+        public int Slot => slot; // interfeys uchun: 1 = miltiq, 2 = lom
         public void DebugSlot(int s) { slot = s; }
-        public void DebugSwing() { axeSwingT = 0f; }
+        public void DebugSwing() { if (axeSwingT < 0f) StartSwing(); }
+        /// <summary>Sinov uchun: animatsiyani berilgan fazada muzlatadi (phase &lt; 0 bo'lsa davom ettiradi).</summary>
+        public void DebugPose(string state, float phase)
+        {
+            if (meleeAnimator == null) return;
+            meleeAnimator.speed = phase < 0f ? 1f : 0f;
+            meleeAnimator.Play(state, 0, Mathf.Max(0f, phase));
+        }
 
         void Awake()
         {
@@ -53,12 +70,13 @@ namespace ZombieSurvival.Player
             controller = GetComponent<PlayerController>();
             inventory = GetComponent<InventoryManager>();
             if (gunModel != null) gunBasePos = gunModel.localPosition;
-            if (axeModel != null) { axeBasePos = axeModel.localPosition; axeModel.gameObject.SetActive(false); }
+            if (axeModel != null) axeModel.gameObject.SetActive(false);
         }
 
         void Update()
         {
             if (!IsOwner) return;
+            if (HeldSlot.Value != slot) HeldSlot.Value = slot;
             AnimateViewModel();
 
             var mouse = Mouse.current;
@@ -100,19 +118,55 @@ namespace ZombieSurvival.Player
                 ReloadRpc();
             }
 
-            // Bolta
-            if (slot == 2 && mouse.leftButton.isPressed && axeSwingT < 0f && Time.time >= nextAxeLocal)
-            {
-                nextAxeLocal = Time.time + AxeInterval;
-                axeSwingT = 0f;
-                Sfx.Play2D(ProceduralAudio.AxeSwing, 0.8f);
-                if (Random.value < 0.7f) Sfx.Play2D(ProceduralAudio.Voice, 0.9f);
-                AxeRpc(cam.position, cam.forward);
-            }
+            // Lom
+            if (slot == 2 && mouse.leftButton.isPressed && axeSwingT < 0f && Time.time >= nextAxeLocal) StartSwing();
 
             // Medkit
             if (kb.hKey.wasPressedThisFrame && inventory.Medkits.Value > 0 && health.Health.Value < PlayerHealth.MaxHealth)
                 HealRpc();
+        }
+
+        void StartSwing()
+        {
+            nextAxeLocal = Time.time + AxeInterval;
+            axeSwingT = 0f;
+            axeSounded = axeStruck = false;
+            // Tepadan va yon tomondan zarba navbatma-navbat keladi
+            if (meleeAnimator != null && meleeAnimator.isActiveAndEnabled)
+                meleeAnimator.CrossFadeInFixedTime(slashNext ? "Slash" : "Chop", 0.07f, 0, 0f);
+            camKickSide = slashNext ? 1f : -0.3f;
+            slashNext = !slashNext;
+            SwingRpc();
+        }
+
+        [Rpc(SendTo.NotOwner)]
+        void SwingRpc() => controller.PlaySwing();
+
+        /// <summary>Zarba vaqtini yuritadi: siltash ovozi, keyin lom tekkan payt serverga so'rov.</summary>
+        void UpdateSwing()
+        {
+            if (hitStop > 0f)
+            {
+                hitStop -= Time.deltaTime;
+                if (hitStop <= 0f && meleeAnimator != null) meleeAnimator.speed = 1f;
+                return;
+            }
+            if (axeSwingT < 0f) return;
+            if (slot != 2 || !health.IsUp) { axeSwingT = -1f; return; }
+            axeSwingT += Time.deltaTime;
+            if (!axeSounded && axeSwingT >= AxeWindup)
+            {
+                axeSounded = true;
+                Sfx.Play2D(ProceduralAudio.AxeSwing, 0.8f);
+                if (Random.value < 0.7f) Sfx.Play2D(ProceduralAudio.Voice, 0.9f);
+            }
+            if (!axeStruck && axeSwingT >= AxeImpact)
+            {
+                axeStruck = true;
+                var cam = controller.PlayerCamera.transform;
+                AxeRpc(cam.position, cam.forward);
+            }
+            if (axeSwingT >= AxeInterval) axeSwingT = -1f;
         }
 
         void AnimateViewModel()
@@ -125,36 +179,13 @@ namespace ZombieSurvival.Player
             }
             if (axeModel != null)
             {
+                if (slot != 2 && hitStop > 0f && meleeAnimator != null) { hitStop = 0f; meleeAnimator.speed = 1f; }
                 axeModel.gameObject.SetActive(slot == 2);
-                float pitch = -30f, roll = -15f, yawOff = 0f;
-                Vector3 shift = Vector3.zero;
-                if (axeSwingT >= 0f)
-                {
-                    axeSwingT += Time.deltaTime / 0.5f;
-                    float t = Mathf.Clamp01(axeSwingT);
-                    if (t < 0.3f)            // qo'lni orqaga/yuqoriga ko'tarish
-                    {
-                        float k = Mathf.SmoothStep(0f, 1f, t / 0.3f);
-                        pitch = Mathf.Lerp(-30f, -85f, k); roll = Mathf.Lerp(-15f, -40f, k); yawOff = Mathf.Lerp(0f, 12f, k);
-                        shift = new Vector3(0.05f * k, 0.06f * k, -0.05f * k);
-                    }
-                    else if (t < 0.52f)      // tez zarba (diagonal pastga)
-                    {
-                        float k = (t - 0.3f) / 0.22f; k = k * k;
-                        pitch = Mathf.Lerp(-85f, 45f, k); roll = Mathf.Lerp(-40f, 15f, k); yawOff = Mathf.Lerp(12f, -22f, k);
-                        shift = Vector3.Lerp(new Vector3(0.05f, 0.06f, -0.05f), new Vector3(-0.1f, -0.06f, 0.08f), k);
-                    }
-                    else                     // qaytish
-                    {
-                        float k = Mathf.SmoothStep(0f, 1f, (t - 0.52f) / 0.48f);
-                        pitch = Mathf.Lerp(45f, -30f, k); roll = Mathf.Lerp(15f, -15f, k); yawOff = Mathf.Lerp(-22f, 0f, k);
-                        shift = Vector3.Lerp(new Vector3(-0.1f, -0.06f, 0.08f), Vector3.zero, k);
-                    }
-                    if (axeSwingT >= 1f) axeSwingT = -1f;
-                }
-                axeModel.localPosition = axeBasePos + shift;
-                axeModel.localRotation = Quaternion.Euler(pitch, yawOff, roll);
             }
+            UpdateSwing();
+            // Lom tekkanda kamera qisqa siltanadi
+            camKick = Mathf.MoveTowards(camKick, 0f, Time.deltaTime * 6f);
+            controller.PlayerCamera.transform.localRotation = Quaternion.Euler(camKick * 1.6f, camKick * camKickSide * 1.2f, camKick * camKickSide * -1.4f);
             if (muzzleLight != null)
             {
                 muzzleTimer -= Time.deltaTime;
@@ -270,6 +301,11 @@ namespace ZombieSurvival.Player
         void AxeFxRpc(bool hit)
         {
             if (!IsOwner) { Sfx.Play3D(ProceduralAudio.AxeSwing, transform.position + Vector3.up, 0.7f); if (Random.value < 0.7f) Sfx.Play3D(ProceduralAudio.Voice, transform.position + Vector3.up, 0.8f); }
+            if (hit && IsOwner)
+            {
+                camKick = 1f;
+                if (axeSwingT >= 0f && meleeAnimator != null) { hitStop = 0.07f; meleeAnimator.speed = 0.05f; } // zarba og'irligi
+            }
             if (hit) Sfx.Play3D(ProceduralAudio.MeleeHit, transform.position + transform.forward * 1.5f, 1f);
         }
 

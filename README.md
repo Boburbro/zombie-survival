@@ -7,6 +7,7 @@ Variant C (o'z g'oyam). Unity 6 (URP), Netcode for GameObjects.
 
 ## Talablar
 - Unity **6000.7.0f1** (Unity Hub orqali). Paketlar (NGO 3.3.1, AI Navigation, Cinemachine, Recorder, Input System) birinchi ochilishda internetdan yuklanadi.
+- **Git LFS**: katta modellar shu orqali saqlanadi. Klonlashdan oldin bir marta `git lfs install` ni bajaring.
 
 ## Ishga tushirish (Editor)
 1. Loyihani Unity Hub'da oching, paketlar yuklanishini kuting (Console'da xato bo'lmasligi kerak).
@@ -14,35 +15,48 @@ Variant C (o'z g'oyam). Unity 6 (URP), Netcode for GameObjects.
 3. Agar sahna/prefablar buzilgan bo'lsa: menyu **Zombie Survival → Build Everything** hammasini qayta quradi, **Zombie Survival → Verify Build** tekshiradi.
 
 ## Yakka o'yin
-MainMenu → **New Game (solo)**.
+Bosh menyu → **Play solo**. O'yin interfeysi to'liq inglizcha.
+
+O'yin boshida **How to survive** ekrani chiqadi: nimani qayerdan topish va keyin nima qilish xaritada raqamlar bilan ko'rsatilgan. Uni keyin ham Esc → **How to survive** orqali ochsa bo'ladi. Hamma o'yinchi ekranni yopguncha (ko'pi bilan 60 soniya) taymer turadi.
 
 ## Multiplayer (Host + Client)
-**Host (xona ochuvchi):** MainMenu → Multiplayer → **Create Room (Host)**. Lobbida ekranning tepasida ko'rsatilgan manzilni (masalan `192.168.1.5:7777`) do'stlarga ayting.
-**Client:** MainMenu → Multiplayer → IP maydoniga Host manzilini yozing → **Join Room**. Lobbida qahramonni tanlang va **Ready** bosing.
-**Host:** hamma tayyor bo'lgach **START GAME**.
+**Host (xona ochuvchi):** Bosh menyu → **Play with friends** → **Create room**. Lobbida o'ng yuqorida turgan manzilni (masalan `192.168.1.5`) do'stlarga ayting.
+**Client:** Bosh menyu → **Play with friends** → manzilni yozing → **Join**. Lobbida qahramonni tanlang va **I'm ready** tugmasini bosing.
+**Host:** hamma tayyor bo'lgach **Start game**.
 
 Bir kompyuterda sinash: Editor + Build (yoki ikki Build) oching; Client IP: `127.0.0.1`.
 Port: **7777 (UDP)**. Boshqa kompyuterdan ulanilmasa, Host kompyuterida firewall'da shu portni oching.
 Xonaga maksimum 3 o'yinchi qo'shiladi; o'yin boshlangach yangi o'yinchi qabul qilinmaydi.
+
+## Brauzer versiyasi (faqat yakka o'yin)
+Yig'ish: Unity menyusi **Zombie Survival → Build Web**. Natija `Build/Web` papkasida. Fayl ustiga ikki marta bosib ochilmaydi, veb-server kerak:
+
+```bash
+python3 -m http.server 8123 --directory Build/Web
+```
+
+Keyin brauzerda `http://localhost:8123` ni oching. Brauzer server ocholmaydi va UDP ishlatolmaydi, shuning uchun u yerda multiplayer yo'q: do'stlar bilan o'ynash uchun kompyuter versiyasi kerak.
 
 ## Boshqaruv
 | Tugma | Vazifa |
 |---|---|
 | W A S D / Mouse | Yurish / kamera |
 | Shift / Space | Yugurish (stamina) / sakrash |
-| Chap tugma / O'ng tugma | O'qotar qurol / Bolta |
+| Chap tugma | Hujum (1 = miltiq, 2 = lom, Q yoki g'ildirak = almashtirish) |
 | R | Qayta o'qlash |
 | H | Medkit ishlatish |
 | E | Buyum olish, generatorni tuzatish, **yiqilgan jamoadoshni tiriltirish (ushlab turing)** |
 | F | Fonar |
 | Tab (ushlab turish) | Jamoa hisob jadvali |
-| M | Minixarita |
-| Esc | Pauza (sozlamalar, jamoa holati, menyuga qaytish) |
+| M | Katta xaritani ochish / yopish |
+| Esc | Pauza (jamoa, sozlamalar, tugmalar, menyuga qaytish); ochiq bo'limdan bir qadam orqaga |
 
 ## O'yin qoidalari
 - **To'lqinlar:** 5 ta (5/8/12/16/20 zombi). Turlari: Walker, Runner (3-to'lqindan), Tank (4-to'lqindan). O'yinchi soni 3 bo'lsa zombi 25% ko'proq.
+- **Hududlar:** batareyalar uylar hovlisida (shimoli-g'arb va janubi-sharq), metall ko'chalarda, kalit-karta eski qabristonda (janubi-g'arb), generator boshpanada, vertolyot maydoni shimoli-sharqda.
 - **Resurslar:** batareya va metall jamoaviy; medkit va o'q-dori shaxsiy; kalit-karta jamoaviy.
 - **Yutish:** generator ishlaydi + kalit-karta topilgan + 5 to'lqin tugagan → vertolyot maydoniga kamida bitta tirik o'yinchi yetadi.
+- **Yiqilish:** sog'liq tugasa, tik turgan sherik bo'lsa o'yinchi yiqiladi va uni 35 soniya ichida tiriltirsa bo'ladi. Yakka o'yinda darhol halok bo'ladi.
 - **Yutqazish:** hamma o'yinchi yiqilgan/halok yoki 15 daqiqalik missiya vaqti tugadi.
 
 ## O'zim qo'shgan imkoniyatlar (qo'llanmadan tashqari)
@@ -50,7 +64,7 @@ Xonaga maksimum 3 o'yinchi qo'shiladi; o'yin boshlangach yangi o'yinchi qabul qi
 2. **Generator Repair System** – [GeneratorSystem.cs](Assets/Scripts/Objectives/GeneratorSystem.cs): jamoaviy resurs yig'ish va missiya maqsadi.
 3. **Team Scoreboard** – Tab: o'ldirish, tiriltirish, buyum, tuzatish statistikasi ([PlayerStats.cs](Assets/Scripts/Player/PlayerStats.cs), [ScoreManager.cs](Assets/Scripts/Objectives/ScoreManager.cs)).
 4. **Dynamic Weather** – [WeatherSystem.cs](Assets/Scripts/Core/WeatherSystem.cs): to'lqinlar oshgan sayin tuman quyuqlashadi, 3-to'lqindan yomg'ir boshlanadi.
-5. Bolta (yaqin jang), headshot (2x zarar), minixarita, kod orqali yaratilgan ovozlar.
+5. Lom (yaqin jang), headshot (2x zarar), kichik va katta xarita, topshiriq ekrani, 4 ta qahramon.
 
 ## Tarmoq arxitekturasi (himoya uchun)
 - **Host = server** (autoritet): zombi AI, to'lqinlar, zarar, o'q-dori, buyum olish, g'alaba/mag'lubiyat.
@@ -63,5 +77,8 @@ Xonaga maksimum 3 o'yinchi qo'shiladi; o'yin boshlangach yangi o'yinchi qabul qi
 ## Loyiha tuzilmasi
 `Assets/Scripts/{Core,Player,Network,ZombieAI,WaveSystem,Inventory,Objectives,UI,Audio}`, `Assets/Editor/GameBuilder.cs` (sahna/prefab quruvchi), `Assets/Prefabs`, `Assets/Scenes`.
 
+## Menyu musiqasi
+Musiqa faylini (mp3, ogg yoki wav) `Assets/Resources/Music` papkasiga qo'ying va o'yinni qayta yig'ing: bosh menyu va lobbida o'zi chalinadi. Papkada bitta fayl tursin. Manbasi va litsenziyasini `ASSETS_CREDITS.md` ga yozing.
+
 ## Asset eslatmasi
-Hozirgi versiyada hamma narsa Unity primitivlaridan quriladi va ovozlar kod bilan yaratiladi (tashqi fayl yo'q). Mixamo/Kenney/Quaternius modellarini qo'shsangiz, [Assets/ASSETS_CREDITS.md](Assets/ASSETS_CREDITS.md) ga yozing.
+Tashqi modellar, teksturalar, ovozlar va shrift manbalari hamda litsenziyalari: [Assets/ASSETS_CREDITS.md](Assets/ASSETS_CREDITS.md). Yangi asset qo'shsangiz, shu faylga yozing.

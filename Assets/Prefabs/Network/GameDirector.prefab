@@ -10,11 +10,11 @@ GameObject:
   m_Component:
   - component: {fileID: 3108332420777752825}
   - component: {fileID: 8301577431244729358}
-  - component: {fileID: 1959970961172777691}
-  - component: {fileID: 3756660778090364932}
-  - component: {fileID: 8192051915568611631}
-  - component: {fileID: 9167877326203080729}
-  - component: {fileID: 4462615178177713591}
+  - component: {fileID: 8607309463658210409}
+  - component: {fileID: 4021231676428708874}
+  - component: {fileID: 7852135816737822198}
+  - component: {fileID: 111293639226408062}
+  - component: {fileID: 617358643964215467}
   m_Layer: 0
   m_Name: GameDirector
   m_TagString: Untagged
@@ -68,7 +68,7 @@ MonoBehaviour:
   SyncOwnerTransformWhenParented: 1
   AllowOwnerToParent: 0
   NetworkObjectBridge: {fileID: 0}
---- !u!114 &1959970961172777691
+--- !u!114 &8607309463658210409
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -77,7 +77,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 5508158427766577481}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 355747dd7e8dc85ccaac1492b27acc9f, type: 3}
+  m_Script: {fileID: 11500000, guid: fd65d74ac8c5e9b78afe8b01af6475d0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvival.Core.GameManager
   ShowTopMostFoldoutHeaderGroup: 1
@@ -116,7 +116,7 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 900
---- !u!114 &3756660778090364932
+--- !u!114 &4021231676428708874
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -125,7 +125,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 5508158427766577481}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3b32bb92329af1504a54882335c19938, type: 3}
+  m_Script: {fileID: 11500000, guid: d444137dfadbe1205a840da4e203a08e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvival.WaveSystem.WaveManager
   ShowTopMostFoldoutHeaderGroup: 1
@@ -154,7 +154,7 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 0
---- !u!114 &8192051915568611631
+--- !u!114 &7852135816737822198
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -163,7 +163,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 5508158427766577481}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9d00e662415782d6a8377b07b3f5a993, type: 3}
+  m_Script: {fileID: 11500000, guid: 1cd87a922897bc5338a29316d227c103, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvival.Zombies.ZombieSpawner
   ShowTopMostFoldoutHeaderGroup: 1
@@ -171,7 +171,7 @@ MonoBehaviour:
   - {fileID: 7227437962865440385, guid: 5f7b8081f38fdac68a071be6797bf586, type: 3}
   - {fileID: 1152223348451086532, guid: 354b916ea6fa48edf82326d64e7bea08, type: 3}
   - {fileID: 3676078107805221852, guid: 347f941a2af2234c7a9136b9a9bc0cbd, type: 3}
---- !u!114 &9167877326203080729
+--- !u!114 &111293639226408062
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -180,11 +180,11 @@ MonoBehaviour:
   m_GameObject: {fileID: 5508158427766577481}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e4454042ccad5a5c4926ea79ddf74cc5, type: 3}
+  m_Script: {fileID: 11500000, guid: 5d2fab67b745e83bb85a2456072b7c4e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvival.Objectives.GeneratorSystem
   ShowTopMostFoldoutHeaderGroup: 1
---- !u!114 &4462615178177713591
+--- !u!114 &617358643964215467
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -193,7 +193,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 5508158427766577481}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f26f46a55143cf1bcb850a552cff5ea2, type: 3}
+  m_Script: {fileID: 11500000, guid: 768da45493176a48b90fab4fe48873d2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvival.Objectives.ScoreManager
   ShowTopMostFoldoutHeaderGroup: 1

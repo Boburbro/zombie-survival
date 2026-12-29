@@ -224,34 +224,25 @@ namespace ZombieSurvival.Network
 
         void SpawnItems(SurvivalSceneRefs refs)
         {
-            // Resurslar: generator uchun 3 batareya + 4 metall kerak, ortig'i zaxira sifatida.
-            var kinds = new List<ItemKind>();
-            Add(kinds, ItemKind.Battery, 4);
-            Add(kinds, ItemKind.Metal, 5);
-            Add(kinds, ItemKind.Keycard, 1);
-            Add(kinds, ItemKind.Medkit, 4);
-            Add(kinds, ItemKind.Food, 3);
-            Add(kinds, ItemKind.Ammo, 4);
-
-            var points = new List<Transform>(refs.itemSpawns);
-            for (int i = points.Count - 1; i > 0; i--)
-            {
-                int j = UnityEngine.Random.Range(0, i + 1);
-                (points[i], points[j]) = (points[j], points[i]);
-            }
-
-            for (int i = 0; i < kinds.Count && i < points.Count; i++)
-            {
-                var go = Instantiate(pickupPrefab, points[i].position, Quaternion.identity);
-                var no = go.GetComponent<NetworkObject>();
-                no.Spawn(true);
-                go.GetComponent<ItemPickup>().KindValue.Value = (int)kinds[i]; // spawn'dan keyin yoziladi
-            }
+            // Har resurs o'z hududida, topshiriq ekranida aytilganidek. Ikkita ortiqcha qism zaxira sifatida.
+            SpawnGroup(refs.graveItems, (ItemKind.Keycard, 1));
+            SpawnGroup(refs.yardItems, (ItemKind.Battery, 4));
+            SpawnGroup(refs.streetItems, (ItemKind.Metal, 5));
+            SpawnGroup(refs.supplyItems, (ItemKind.Medkit, 4), (ItemKind.Food, 3), (ItemKind.Ammo, 4));
         }
 
-        static void Add(List<ItemKind> list, ItemKind kind, int count)
+        void SpawnGroup(Transform[] zone, params (ItemKind kind, int count)[] items)
         {
-            for (int i = 0; i < count; i++) list.Add(kind);
+            var points = new List<Transform>(zone);
+            foreach (var (kind, count) in items)
+                for (int i = 0; i < count && points.Count > 0; i++)
+                {
+                    int k = UnityEngine.Random.Range(0, points.Count);
+                    var go = Instantiate(pickupPrefab, points[k].position, Quaternion.identity);
+                    points.RemoveAt(k);
+                    go.GetComponent<NetworkObject>().Spawn(true);
+                    go.GetComponent<ItemPickup>().KindValue.Value = (int)kind; // spawn'dan keyin yoziladi
+                }
         }
     }
 }

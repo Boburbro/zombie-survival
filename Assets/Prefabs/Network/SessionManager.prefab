@@ -10,7 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8201320368771036108}
   - component: {fileID: 3780487988740108753}
-  - component: {fileID: 5247235501150186918}
+  - component: {fileID: 295145239052756114}
   m_Layer: 0
   m_Name: SessionManager
   m_TagString: Untagged
@@ -64,7 +64,7 @@ MonoBehaviour:
   SyncOwnerTransformWhenParented: 1
   AllowOwnerToParent: 0
   NetworkObjectBridge: {fileID: 0}
---- !u!114 &5247235501150186918
+--- !u!114 &295145239052756114
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -73,7 +73,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 8728288868489935582}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a6bf763550fcbe236b935943174e9355, type: 3}
+  m_Script: {fileID: 11500000, guid: 92e6753fc48a2a54dbe23f0d6a876ef1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvival.Network.SessionManager
   ShowTopMostFoldoutHeaderGroup: 1

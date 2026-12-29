@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{{ PRODUCT_NAME }}}</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #050708; overflow: hidden; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+  #load { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 8vw; background: #050708; color: #ece9e2; font-family: "Barlow Condensed", "Arial Narrow", Arial, sans-serif; }
+  #load h1 { margin: 0; font-size: clamp(48px, 9vw, 120px); line-height: .92; text-transform: uppercase; }
+  #load h1 span { color: #f39a2e; display: block; }
+  #track { margin-top: 36px; width: min(520px, 100%); height: 6px; background: #22282b; }
+  #bar { width: 0; height: 100%; background: #f39a2e; }
+  #note { margin-top: 14px; font-size: 20px; line-height: 1.4; color: #a9b0b2; max-width: 560px; }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="-1"></canvas>
+<div id="load">
+  <h1>Zombie <span>Survival</span></h1>
+  <div id="track"><div id="bar"></div></div>
+  <div id="note" role="status">Loading the game</div>
+</div>
+<script src="Build/{{{ LOADER_FILENAME }}}"></script>
+<script>
+  var canvas = document.getElementById("game"), load = document.getElementById("load"), bar = document.getElementById("bar"), note = document.getElementById("note");
+  function fail(text) { load.style.display = "flex"; document.getElementById("track").style.display = "none"; note.textContent = text; }
+  canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) fail("This game needs a computer with a keyboard and mouse.");
+  else if (!document.createElement("canvas").getContext("webgl2")) fail("Your browser has 3D graphics (WebGL 2) turned off. Turn on hardware acceleration in the browser settings, or try another browser.");
+  else createUnityInstance(canvas, {
+    arguments: [],
+    dataUrl: "Build/{{{ DATA_FILENAME }}}",
+    frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_WASM
+    codeUrl: "Build/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+    symbolsUrl: "Build/{{{ SYMBOLS_FILENAME }}}",
+#endif
+    streamingAssetsUrl: "StreamingAssets",
+    companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+    productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+    productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+    devicePixelRatio: 1
+  }, function (p) {
+    bar.style.width = Math.round(p * 100) + "%";
+    note.textContent = p < 0.9 ? "Loading the game: " + Math.round(p / 0.9 * 100) + "%" : "Starting";
+  }).then(function (unity) { window.unityGame = unity; load.style.display = "none"; canvas.focus(); })
+    .catch(function (m) { fail("The game could not start: " + m); });
+</script>
+</body>
+</html>

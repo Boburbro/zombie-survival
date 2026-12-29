@@ -45,7 +45,7 @@ GameObject:
   - component: {fileID: 4358386048426936770}
   - component: {fileID: 7824963234402318653}
   - component: {fileID: 3738614282654542278}
-  - component: {fileID: 2252426450046789736}
+  - component: {fileID: 4566301490330365338}
   m_Layer: 0
   m_Name: Zombie_Runner
   m_TagString: Untagged
@@ -191,7 +191,7 @@ NavMeshAgent:
   m_BaseOffset: 0
   m_WalkableMask: 4294967295
   m_ObstacleAvoidanceType: 1
---- !u!114 &2252426450046789736
+--- !u!114 &4566301490330365338
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -200,7 +200,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1152223348451086532}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 62ccdcbbc7c9eef32b91b45416e4713f, type: 3}
+  m_Script: {fileID: 11500000, guid: 5e3a866a6f13ff5eb8baef1a9e8633ac, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvival.Zombies.ZombieAI
   ShowTopMostFoldoutHeaderGroup: 1

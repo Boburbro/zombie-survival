@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
+using Unity.Netcode.Transports.SinglePlayer;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 using ZombieSurvival.Core;
@@ -71,12 +72,17 @@ namespace ZombieSurvival.Network
 
         public bool StartHost(ushort port = DefaultPort)
         {
-            var transport = nm.GetComponent<UnityTransport>();
-            transport.SetConnectionData("127.0.0.1", port, "0.0.0.0"); // 0.0.0.0: LAN'dan ulanishga ruxsat
+            if (Core.Platform.Web)
+            {
+                // Brauzer port ocholmaydi: host shu sahifaning o'zida, tarmoqsiz ishlaydi
+                if (!TryGetComponent<SinglePlayerTransport>(out var local)) local = gameObject.AddComponent<SinglePlayerTransport>();
+                nm.NetworkConfig.NetworkTransport = local;
+            }
+            else nm.GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", port, "0.0.0.0"); // 0.0.0.0: LAN'dan ulanishga ruxsat
             nm.ConnectionApprovalCallback = ApproveConnection;
             if (!nm.StartHost())
             {
-                PendingMessage = "Host ochilmadi. Port band bo'lishi mumkin.";
+                PendingMessage = Loc.Both("Xona ochilmadi. Boshqa o'yin oynasi ochiq bo'lishi mumkin.", "Could not create the room. Another copy of the game may be running.");
                 return false;
             }
             var sm = Instantiate(sessionManagerPrefab);
@@ -89,16 +95,17 @@ namespace ZombieSurvival.Network
             ip = (ip ?? "").Trim();
             if (string.IsNullOrEmpty(ip))
             {
-                PendingMessage = "IP manzil kiritilmagan.";
+                PendingMessage = Loc.Both("Avval xona manzilini kiriting.", "Enter the room address first.");
                 return false;
             }
             var transport = nm.GetComponent<UnityTransport>();
             transport.MaxConnectAttempts = 4;   // noto'g'ri IP'da uzoq kutib qolmaslik uchun
             transport.ConnectTimeoutMS = 1500;
             transport.SetConnectionData(ip, port);
+            Core.GameSettings.LastAddress = ip; // lobbida ko'rsatiladi va keyingi safar tayyor turadi
             if (!nm.StartClient())
             {
-                PendingMessage = "Ulanishni boshlab bo'lmadi.";
+                PendingMessage = Loc.Both("Ulanib bo'lmadi. Manzilni tekshiring.", "Could not connect. Check the address.");
                 return false;
             }
             watchdog = StartCoroutine(ConnectWatchdog());
@@ -114,7 +121,7 @@ namespace ZombieSurvival.Network
                 t += Time.unscaledDeltaTime;
                 yield return null;
             }
-            if (!nm.IsConnectedClient) ReturnToMenu("Ulanib bo'lmadi: server topilmadi yoki IP noto'g'ri.");
+            if (!nm.IsConnectedClient) ReturnToMenu(Loc.Both("Xona topilmadi. Manzil to'g'riligini va bir xil Wi-Fi'da ekaningizni tekshiring.", "Room not found. Check the address and that you are on the same Wi-Fi."));
         }
 
         void ApproveConnection(NetworkManager.ConnectionApprovalRequest request, NetworkManager.ConnectionApprovalResponse response)
@@ -126,13 +133,13 @@ namespace ZombieSurvival.Network
             if (session != null && session.InGame.Value)
             {
                 response.Approved = false;
-                response.Reason = "O'yin allaqachon boshlangan.";
+                response.Reason = Loc.Both("O'yin allaqachon boshlangan.", "The game has already started.");
                 return;
             }
             if (nm.ConnectedClientsIds.Count >= MaxPlayers)
             {
                 response.Approved = false;
-                response.Reason = "Xona to'lgan (maksimum 3 o'yinchi).";
+                response.Reason = Loc.Both("Xona to'lgan (ko'pi bilan 3 o'yinchi).", "The room is full (3 players max).");
                 return;
             }
             response.Approved = true;
@@ -156,7 +163,7 @@ namespace ZombieSurvival.Network
 
             // Klient: serverdan uzildik yoki ulanish rad etildi.
             string reason = string.IsNullOrEmpty(nm.DisconnectReason)
-                ? "Server bilan aloqa uzildi (Host chiqib ketgan bo'lishi mumkin)."
+                ? Loc.Both("Aloqa uzildi. Xona egasi chiqib ketgan bo'lishi mumkin.", "Connection lost. The host may have left.")
                 : nm.DisconnectReason;
             ReturnToMenu(reason);
         }

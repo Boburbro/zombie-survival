@@ -15,10 +15,11 @@ namespace ZombieSurvival.Audio
 
         void Start()
         {
+            if (gameplayScene) MenuMusic.Stop(); else MenuMusic.Play();
             var amb = ProceduralAudio.Ambience;
             // Haqiqiy fon ovozi bo'lsa, sun'iy shamol/drone o'rniga shuni ishlatamiz
             wind = Make(ProceduralAudio.Wind, amb != null ? 0.05f : (gameplayScene ? 0.5f : 0.3f));
-            drone = Make(amb != null ? amb : ProceduralAudio.Drone, amb != null ? 0.55f : 0.35f);
+            drone = Make(amb != null ? amb : ProceduralAudio.Drone, (amb != null ? 0.55f : 0.35f) * (!gameplayScene && MenuMusic.HasSong ? 0.35f : 1f)); // fon ovozi menyu musiqasini bosib ketmasin
             if (gameplayScene && ProceduralAudio.Rain != null) rain = Make(ProceduralAudio.Rain, 0f);
             danger = Make(ProceduralAudio.Danger, 0f);
         }

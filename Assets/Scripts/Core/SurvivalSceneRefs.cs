@@ -14,13 +14,25 @@ namespace ZombieSurvival.Core
 
         public Transform[] playerSpawns;
         public Transform[] zombieSpawns;
-        public Transform[] itemSpawns;
+        public Transform[] itemSpawns;     // hamma nuqta (tekshiruv va zaxira uchun)
+        public Transform[] yardItems;      // uylar hovlisi: batareyalar
+        public Transform[] streetItems;    // ko'chalar: metall
+        public Transform[] graveItems;     // qabriston: kalit karta
+        public Transform[] supplyItems;    // boshpana va ko'chalar: aptechka, o'q-dori, ovqat
         public Transform generatorPoint;
         public Transform evacPoint;
         public Camera sceneCamera;
         public NavMeshSurface navSurface;
-        public Texture2D mapTexture;   // xaritaning sxematik rasmi (build paytida yaratiladi)
+        public Texture2D mapTexture;   // sahnaning tepadan olingan surati (MapBaker yaratadi)
         public float mapHalf = 80f;
+
+        /// <summary>Xarita hududlari (x, z, metr). Buyumlar shu yerda paydo bo'ladi, topshiriq ekrani ham shularni ko'rsatadi.</summary>
+        public static class Zones
+        {
+            public static readonly Rect[] yards = { Rect.MinMaxRect(-66f, 21f, -20f, 66f), Rect.MinMaxRect(20f, -66f, 66f, -21f) };
+            public static readonly Rect grave = Rect.MinMaxRect(-66f, -66f, -34f, -38f);
+            public static readonly Rect evac = Rect.MinMaxRect(38f, 38f, 64f, 64f);
+        }
 
         [Header("Vizuallar")]
         public Light generatorLight;

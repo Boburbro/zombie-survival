@@ -51,7 +51,7 @@ namespace ZombieSurvival.Player
             PlayerHealth down = FindDownedTeammate();
             if (down != null)
             {
-                Prompt = "Hold [E] to revive teammate";
+                Prompt = Loc.T("[E] Bosib turing: sherigingizni tiriltirish", "[E] Hold to revive your teammate");
                 if (kb.eKey.isPressed)
                 {
                     if (!revivingNow || reviveTarget != down)
@@ -71,7 +71,7 @@ namespace ZombieSurvival.Player
             ItemPickup item = FindNearestItem();
             if (item != null)
             {
-                Prompt = "[E] Pick up " + ItemPickup.DisplayName(item.Kind);
+                Prompt = "[E] " + ItemPickup.DisplayName(item.Kind) + Loc.T(" olish", ": pick up");
                 if (kb.eKey.wasPressedThisFrame) PickupRpc(item.NetworkObject);
                 return;
             }
@@ -82,10 +82,10 @@ namespace ZombieSurvival.Player
             if (refs != null && gm != null && refs.generatorPoint != null &&
                 Vector3.Distance(transform.position, refs.generatorPoint.position) < GeneratorRange)
             {
-                if (gm.GeneratorOn.Value) Prompt = "Generator is running";
+                if (gm.GeneratorOn.Value) Prompt = Loc.T("Generator ishlayapti", "Generator is running");
                 else
                 {
-                    Prompt = $"[E] Repair generator  (Batteries {gm.Batteries.Value}/{GameManager.BatteriesNeeded}, Metal {gm.Metal.Value}/{GameManager.MetalNeeded})";
+                    Prompt = Loc.T("[E] Generatorni tuzatish", "[E] Repair the generator") + $"   ({Loc.T("batareya", "batteries")} {gm.Batteries.Value}/{GameManager.BatteriesNeeded}, {Loc.T("metall", "metal")} {gm.Metal.Value}/{GameManager.MetalNeeded})";
                     if (kb.eKey.wasPressedThisFrame) RepairRpc();
                 }
             }
@@ -157,26 +157,26 @@ namespace ZombieSurvival.Player
             {
                 case ItemKind.Medkit:
                     ok = inventory.ServerAddMedkit();
-                    if (!ok) msg = "Medkit slots are full (max 3).";
+                    if (!ok) msg = Loc.Both("Aptechka joyi to'la (ko'pi bilan 3 ta).", "Medkit slots are full (max 3).");
                     break;
                 case ItemKind.Ammo:
                     ok = inventory.ServerAddAmmo(30);
-                    if (!ok) msg = "Ammo is full.";
+                    if (!ok) msg = Loc.Both("O'q-dori to'la.", "Ammo is full.");
                     break;
                 case ItemKind.Food:
                     health.Heal(25f);
                     break;
                 case ItemKind.Battery:
                     gm.Batteries.Value++;
-                    msg = "Battery collected for the generator.";
+                    msg = PartsMessage(gm, Loc.Both("Batareya topildi", "Battery found"));
                     break;
                 case ItemKind.Metal:
                     gm.Metal.Value++;
-                    msg = "Metal scrap collected for the generator.";
+                    msg = PartsMessage(gm, Loc.Both("Metall topildi", "Metal scrap found"));
                     break;
                 case ItemKind.Keycard:
                     gm.HasKeycard.Value = true;
-                    gm.AnnounceRpc("Keycard found! The evacuation gate can be opened.");
+                    gm.AnnounceRpc(gm.GeneratorOn.Value ? "Keycard found! Survive the remaining waves, then run to the helipad." : "Keycard found! Now get the generator running in the Safe Zone.");
                     break;
             }
 
@@ -192,6 +192,16 @@ namespace ZombieSurvival.Player
             if (msg != null && item.Kind != ItemKind.Keycard) gm.AnnounceToRpc(msg, OwnerClientId);
             PickupSoundRpc();
             obj.Despawn(true);
+        }
+
+        /// <summary>Qism topilganda qolganini, hammasi yig'ilganda esa keyingi qadamni aytadi (butun jamoaga).</summary>
+        static string PartsMessage(GameManager gm, string found)
+        {
+            int b = GameManager.BatteriesNeeded - gm.Batteries.Value, m = GameManager.MetalNeeded - gm.Metal.Value;
+            if (gm.GeneratorOn.Value) return found;
+            if (b <= 0 && m <= 0) { gm.AnnounceRpc("All parts collected! Repair the generator in the Safe Zone."); return null; }
+            string need = (b > 0 ? $"{b} more batter{(b == 1 ? "y" : "ies")} (house yards)" : "") + (b > 0 && m > 0 ? ", " : "") + (m > 0 ? $"{m} more metal (streets)" : "");
+            return Loc.Pick(found) + ". Still needed: " + need + ".";
         }
 
         [Rpc(SendTo.Owner)]

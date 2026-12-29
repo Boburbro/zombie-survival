@@ -58,10 +58,11 @@ namespace ZombieSurvival.Core
         {
             if (!IsServer || State.Value != GameState.Playing) return;
 
+            if (WaveManager.Instance != null && WaveManager.Instance.WaitingForBriefing) return; // hamma topshiriqni o'qib bo'lsin
             TimeLeft.Value = Mathf.Max(0f, TimeLeft.Value - Time.deltaTime);
             if (TimeLeft.Value <= 0f)
             {
-                EndGame(GameState.Defeat, "Mission time ran out.");
+                EndGame(GameState.Defeat, Loc.Both("Vaqt tugadi.", "Mission time ran out."));
                 return;
             }
 
@@ -75,7 +76,7 @@ namespace ZombieSurvival.Core
             if (any && !anyUp)
             {
                 allDownTimer += Time.deltaTime;
-                if (allDownTimer > 2f) { EndGame(GameState.Defeat, "The whole team has fallen."); return; }
+                if (allDownTimer > 4f) { EndGame(GameState.Defeat, Loc.Both("Butun jamoa halok bo'ldi.", "The whole team has fallen.")); return; }
             }
             else allDownTimer = 0f;
 
@@ -85,7 +86,7 @@ namespace ZombieSurvival.Core
             if (open != EvacOpen.Value)
             {
                 EvacOpen.Value = open;
-                if (open) AnnounceRpc("EVACUATION OPEN! Reach the helipad!");
+                if (open) AnnounceRpc(Loc.Both("Evakuatsiya ochildi! Vertolyot maydoniga yuguring!", "Evacuation is open! Run to the helipad!"));
             }
 
             if (open && SurvivalSceneRefs.Instance != null && SurvivalSceneRefs.Instance.evacPoint != null)
@@ -98,7 +99,7 @@ namespace ZombieSurvival.Core
                     d.y = 0f;
                     if (d.magnitude < EvacRadius)
                     {
-                        EndGame(GameState.Victory, "Evacuated!");
+                        EndGame(GameState.Victory, Loc.Both("Evakuatsiya qilindingiz!", "Evacuated!"));
                         return;
                     }
                 }
@@ -131,17 +132,6 @@ namespace ZombieSurvival.Core
         public void GeneratorSoundRpc()
         {
             Sfx.Play2D(ProceduralAudio.GeneratorOn, 0.9f);
-        }
-
-        public string ObjectiveText()
-        {
-            var wm = WaveManager.Instance;
-            string c(bool done) => done ? "<color=#6fdc6f>[x]</color> " : "<color=#cccccc>[ ]</color> ";
-            return
-                c(GeneratorOn.Value) + $"Repair the generator  (Batteries {Batteries.Value}/{BatteriesNeeded}, Metal {Metal.Value}/{MetalNeeded})\n" +
-                c(HasKeycard.Value) + "Find the keycard\n" +
-                c(wm != null && wm.AllWavesDone.Value) + $"Survive all waves ({(wm != null ? Mathf.Max(0, wm.Wave.Value - (wm.Phase.Value == WavePhase.Fighting ? 1 : 0)) : 0)}/{WaveManager.TotalWaves})\n" +
-                c(EvacOpen.Value && State.Value == GameState.Victory) + "Reach the helipad";
         }
     }
 }

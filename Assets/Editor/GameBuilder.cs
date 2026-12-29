@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using Unity.AI.Navigation;
 using Unity.Netcode;
@@ -54,6 +55,12 @@ namespace ZombieSurvival.EditorTools
 
             SetupZombieAssets();
             SetupRealisticZombie();
+            foreach (var guid in AssetDatabase.IsValidFolder("Assets/Resources/Music") ? AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Resources/Music" }) : new string[0])
+            if (AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(guid)) is AudioImporter song)
+            {
+                var ss = song.defaultSampleSettings;
+                if (ss.loadType != AudioClipLoadType.Streaming) { ss.loadType = AudioClipLoadType.Streaming; song.defaultSampleSettings = ss; song.SaveAndReimport(); } // uzun qo'shiq xotirani band qilmasin
+            }
             var player = BuildPlayerPrefab();
             var walker = BuildZombiePrefab("Zombie_Walker", ZombieType.Walker, 1.0f, new Color(0.38f, 0.5f, 0.35f), 60f, 2.0f, 1.0f, 10f, 1.9f, 1.4f, 10, 1.55f);
             var runner = BuildZombiePrefab("Zombie_Runner", ZombieType.Runner, 0.92f, new Color(0.62f, 0.55f, 0.45f), 40f, 4.2f, 1.6f, 8f, 1.8f, 0.9f, 15, 1.45f);
@@ -138,6 +145,8 @@ namespace ZombieSurvival.EditorTools
             else
             {
                 Debug.Log($"[Verify] playerSpawns={refs.playerSpawns.Length} zombieSpawns={refs.zombieSpawns.Length} itemSpawns={refs.itemSpawns.Length} generator={refs.generatorPoint != null} evac={refs.evacPoint != null} nav={refs.navSurface != null}");
+                Debug.Log($"[Verify] hududlar: hovli={refs.yardItems.Length} ko'cha={refs.streetItems.Length} qabriston={refs.graveItems.Length} ta'minot={refs.supplyItems.Length}");
+                if (refs.yardItems.Length < 4 || refs.streetItems.Length < 5 || refs.graveItems.Length < 1 || refs.supplyItems.Length < 11) { problems++; Debug.LogError("[Verify] Hududlarda buyum nuqtalari yetarli emas"); }
                 if (refs.itemSpawns.Length < 21) { problems++; Debug.LogError("[Verify] Buyum nuqtalari yetarli emas (kamida 21 kerak)"); }
                 refs.navSurface.BuildNavMesh();
                 var tri = NavMesh.CalculateTriangulation();
@@ -576,42 +585,6 @@ namespace ZombieSurvival.EditorTools
             { "metal", new Color(0.42f, 0.43f, 0.46f) },
         };
 
-        /// <summary>Odam modelini (Kenney) tanaga qo'yadi va animatorni ulaydi.</summary>
-        static Animator AttachCharacter(Transform parent, string skinFile, float height)
-        {
-            var inst = (GameObject)PrefabUtility.InstantiatePrefab(zombieFbx);
-            inst.name = "Character";
-            inst.transform.SetParent(parent, false);
-            var smrs = inst.GetComponentsInChildren<SkinnedMeshRenderer>();
-            Bounds bounds = smrs[0].bounds;
-            foreach (var r in smrs) bounds.Encapsulate(r.bounds);
-            float k = height / Mathf.Max(0.01f, bounds.size.y);
-            inst.transform.localScale = Vector3.one * k;
-            inst.transform.localPosition = new Vector3(0f, -bounds.min.y * k, 0f);
-
-            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ZombieDir}/Skins/{skinFile}.png");
-            string matPath = $"{MatDir}/Char_{skinFile}.mat";
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
-            if (mat == null)
-            {
-                mat = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Char_" + skinFile };
-                mat.SetTexture("_BaseMap", tex);
-                mat.SetFloat("_Smoothness", 0.08f);
-                AssetDatabase.CreateAsset(mat, matPath);
-            }
-            foreach (var r in smrs)
-            {
-                var arr = new Material[r.sharedMaterials.Length];
-                for (int i = 0; i < arr.Length; i++) arr[i] = mat;
-                r.sharedMaterials = arr;
-            }
-            var anim = inst.GetComponent<Animator>();
-            if (anim == null) anim = inst.AddComponent<Animator>();
-            anim.runtimeAnimatorController = zombieController;
-            anim.applyRootMotion = false;
-            return anim;
-        }
-
         static GameObject BuildPlayerPrefab()
         {
             var root = new GameObject("Player");
@@ -633,23 +606,8 @@ namespace ZombieSurvival.EditorTools
             // Boshqalarga ko'rinadigan tana
             var body = new GameObject("Body").transform;
             body.SetParent(root.transform, false);
-            Renderer tintRenderer;
-            Animator bodyAnim = null;
-            if (zombieFbx != null)
-            {
-                // Haqiqiy odam modeli (Kenney) + jamoa rangi: yelka xalta
-                bodyAnim = AttachCharacter(body, "humanMaleA", 1.8f);
-                var pack = Prim(PrimitiveType.Cube, "Backpack", body, new Vector3(0, 1.2f, -0.28f), new Vector3(0.38f, 0.5f, 0.2f), "PlayerBody", false);
-                tintRenderer = pack.GetComponent<Renderer>();
-            }
-            else
-            {
-                var torso = Prim(PrimitiveType.Capsule, "Torso", body, new Vector3(0, 0.9f, 0), new Vector3(0.7f, 0.8f, 0.7f), "PlayerBody", false);
-                Prim(PrimitiveType.Sphere, "Head", body, new Vector3(0, 1.68f, 0), new Vector3(0.32f, 0.34f, 0.32f), "Skin", false);
-                tintRenderer = torso.GetComponent<Renderer>();
-            }
-            var worldGun = Place("PH", "bolt_action_rifle_7_62", body, new Vector3(0.28f, 1.12f, 0.35f), RifleYaw, 1f);
-            if (worldGun == null) Prim(PrimitiveType.Cube, "WorldGun", body, new Vector3(0.28f, 1.15f, 0.4f), new Vector3(0.08f, 0.12f, 0.6f), "Gun", false);
+            var heroes = CharacterBuilder.Build(body); // haqiqiy odam modellari (Rocketbox)
+            if (heroes == null) Debug.LogError("[GameBuilder] Qahramon modellari topilmadi: Assets/Art/Characters");
 
             // Kamera
             var camRoot = new GameObject("CameraRoot").transform;
@@ -709,13 +667,9 @@ namespace ZombieSurvival.EditorTools
 
             var axe = new GameObject("Axe").transform;
             axe.SetParent(vm, false);
-            axe.localPosition = new Vector3(0.24f, -0.3f, 0.55f);
-            var cbHolder = new GameObject("CrowbarHolder").transform;
-            cbHolder.SetParent(axe, false);
-            cbHolder.localEulerAngles = new Vector3(-90f, 0f, 0f);
-            var axeModel = Place("PH", "crowbar_01", cbHolder, Vector3.zero, 0f, 60f, 0f, 0f, true, 0.0f);
-            if (axeModel != null) Debug.Log("[Builder] crowbar size " + lastSize);
-            if (axeModel == null) { Object.DestroyImmediate(cbHolder.gameObject); axeModel = Place("PH", "hatchet", axe, new Vector3(0, 0.0f, 0), 0f, 1f, 0f, 0f, true, 0.22f); }
+            var meleeAnim = ViewmodelBuilder.Build(axe); // haqiqiy qo'l + lom, tayyor kliplar bilan
+            Transform axeModel = meleeAnim != null ? meleeAnim.transform : null;
+            if (axeModel == null) { axe.localPosition = new Vector3(0.24f, -0.3f, 0.55f); axeModel = Place("PH", "hatchet", axe, Vector3.zero, 0f, 1f, 0f, 0f, true, 0.22f); }
             if (axeModel == null) axeModel = Place("Survival", "tool-axe", axe, new Vector3(0, 0.0f, 0), 90f, 2.6f);
             if (axeModel == null)
             {
@@ -738,11 +692,11 @@ namespace ZombieSurvival.EditorTools
             SetField(pc, "audioListener", listener);
             SetField(pc, "flashlight", flash);
             SetField(pc, "viewModel", vm.gameObject);
-            SetArray(pc, "tintRenderers", new Object[] { tintRenderer });
-            if (bodyAnim != null) SetField(pc, "bodyAnimator", bodyAnim);
+            if (heroes != null) SetArray(pc, "heroes", heroes);
 
             SetField(combat, "gunModel", gun);
             SetField(combat, "axeModel", axe);
+            if (meleeAnim != null) SetField(combat, "meleeAnimator", meleeAnim);
             SetField(combat, "muzzleLight", muzzleLight);
             SetField(combat, "tracerMaterial", M("Tracer"));
 
@@ -1139,8 +1093,10 @@ namespace ZombieSurvival.EditorTools
             if (fbx == null) return null;
             var inst = (GameObject)PrefabUtility.InstantiatePrefab(fbx);
             inst.transform.position = Vector3.zero;
-            inst.transform.rotation = Quaternion.identity;
-            inst.transform.localScale = Vector3.one * scale;
+            // Poly Haven modellarining bir qismi FBX ichida -90° burilgan va 100x masshtabli: buni saqlamasak yonboshlab yoki ko'rinmay qoladi
+            bool native = pack == "PH";
+            inst.transform.rotation = native ? fbx.transform.localRotation : Quaternion.identity;
+            inst.transform.localScale = native ? fbx.transform.localScale * scale : Vector3.one * scale;
             var b = BoundsOf(inst);
             if (fitHeight > 0f)
             {
@@ -1377,6 +1333,9 @@ namespace ZombieSurvival.EditorTools
             float j = 0.8f + (float)rng.NextDouble() * 0.5f;
             float yaw = (float)rng.NextDouble() * 360f;
             var tr = Place("PH", "jacaranda_tree", parent, pos, yaw, 1f, 0f, 0.7f, true, 11f * j);
+            if (tr != null)
+                foreach (var mf in tr.GetComponentsInChildren<MeshFilter>())
+                    if (mf.sharedMesh != null && mf.sharedMesh.vertexCount > 1000000) mf.sharedMesh = TreeOptimizer.LightTree(mf.sharedMesh);
             if (tr != null) { Weather(tr, "Jac", new Color(0.4f, 0.45f, 0.4f), 0.05f); return; }
             var old = Place("Graveyard", "pine", parent, pos, yaw, 4f * j, 0f, 0.9f);
             if (old != null) Weather(old, "Tree", new Color(0.4f, 0.45f, 0.38f), 0.03f);
@@ -1494,57 +1453,6 @@ namespace ZombieSurvival.EditorTools
             }
             foreach (var x in new[] { -h, h })
                 AddBrickWall(parent, new Vector3(x, 0, -h), new Vector3(x, 0, h), height, brick);
-        }
-
-        /// <summary>Haqiqiy asfalt (PBR) yo'llar: chiziqlar, yo'l chetlari (bordyur) va ho'l yaltirash.</summary>
-        /// <summary>Xaritaning sxematik (tushunarli) rasmi: yo'llar, binolar, qabriston, boshpana devori.</summary>
-        static Texture2D MakeMapTexture(List<Box> boxes, Vector3 grave, float half)
-        {
-            const int N = 512;
-            var px = new Color32[N * N];
-            Color32 bg = new Color32(22, 30, 24, 255), road = new Color32(88, 92, 98, 255), line = new Color32(210, 190, 80, 255);
-            Color32 bld = new Color32(122, 84, 64, 255), bldEdge = new Color32(190, 140, 105, 255), gy = new Color32(70, 46, 86, 255), wall = new Color32(150, 160, 150, 255);
-            for (int i = 0; i < px.Length; i++) px[i] = bg;
-            System.Func<float, int> tp = w => Mathf.RoundToInt((w + half) / (2f * half) * N);
-            System.Action<float, float, float, float, Color32> rect = (cx, cz, hx, hz, col) =>
-            {
-                int x0 = Mathf.Clamp(tp(cx - hx), 0, N - 1), x1 = Mathf.Clamp(tp(cx + hx), 0, N - 1);
-                int y0 = Mathf.Clamp(tp(cz - hz), 0, N - 1), y1 = Mathf.Clamp(tp(cz + hz), 0, N - 1);
-                for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) px[y * N + x] = col;
-            };
-            // zamin chegarasi
-            float mh = 72f;
-            rect(0, 0, mh, mh, new Color32(34, 44, 34, 255));
-            // yo'llar
-            rect(0, 0, 4.5f, mh, road); rect(0, 0, mh, 4.5f, road);
-            for (float t = -mh + 3f; t < mh; t += 8f) { if (Mathf.Abs(t) < 6.5f) continue; rect(t, 0, 1.5f, 0.2f, line); rect(0, t, 0.2f, 1.5f, line); }
-            // qabriston
-            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
-            {
-                float wx = (x + 0.5f) / N * 2f * half - half, wz = (y + 0.5f) / N * 2f * half - half;
-                if ((new Vector2(wx, wz) - new Vector2(grave.x, grave.z)).magnitude < 13f) px[y * N + x] = gy;
-            }
-            // boshpana devori (kvadrat kontur, 38 m)
-            float sh = 19f;
-            rect(0, -sh, sh, 0.6f, wall); rect(0, sh, sh, 0.6f, wall); rect(-sh, 0, 0.6f, sh, wall); rect(sh, 0, 0.6f, sh, wall);
-            // binolar
-            foreach (var b in boxes)
-            {
-                rect(b.center.x, b.center.z, b.half.x, b.half.y, bldEdge);
-                rect(b.center.x, b.center.z, Mathf.Max(0.1f, b.half.x - 0.8f), Mathf.Max(0.1f, b.half.y - 0.8f), bld);
-            }
-            // yo'l ustini yana tozalash (binolar yo'lni yopib qo'ymasin): faqat markaziy chorrahani tiklaymiz
-            rect(0, 0, 4.5f, 4.5f, road);
-            var t2 = new Texture2D(N, N, TextureFormat.RGBA32, false);
-            t2.SetPixels32(px);
-            Directory.CreateDirectory("Assets/Art/Generated");
-            const string path = "Assets/Art/Generated/MapSchematic.png";
-            File.WriteAllBytes(path, t2.EncodeToPNG());
-            AssetDatabase.ImportAsset(path);
-            var imp = (TextureImporter)AssetImporter.GetAtPath(path);
-            imp.mipmapEnabled = false; imp.wrapMode = TextureWrapMode.Clamp; imp.filterMode = FilterMode.Bilinear; imp.textureCompression = TextureImporterCompression.Uncompressed;
-            imp.SaveAndReimport();
-            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
         static void AddRoads(Transform parent, int halfCount)
@@ -1986,8 +1894,7 @@ namespace ZombieSurvival.EditorTools
             baseRoot.SetParent(world, false);
             AddModelCompound(baseRoot, 38f, 3.6f, 9f, "brick-wall");
             // Asosiy bino va chodirlar
-            var mainHouse = Place("Suburban", "house_type08", baseRoot, new Vector3(0, 0, -12), 0f + HouseFrontYaw, 8f, 0.9f);
-            boxes.Add(new Box { center = new Vector3(0, 0, -12), half = new Vector2(lastSize.x / 2f, lastSize.z / 2f) });
+            AddHouse(baseRoot, new System.Random(5), new Vector3(0, 0, -12), 0f, boxes); // alohida rng: qolgan xarita o'zgarmaydi
             foreach (var tp in new[] { new Vector3(-13, 0, -5), new Vector3(13, 0, -4) })
             {
                 Place("Survival", "tent", baseRoot, tp, 20f, 5.5f, 0.9f);
@@ -2003,7 +1910,7 @@ namespace ZombieSurvival.EditorTools
             campLight.shadows = LightShadows.None;
             campGo.AddComponent<FlickerLight>().Configure(3.5f, 0.45f, 9f, false);
             Place("Survival", "signpost", baseRoot, new Vector3(5, 0, 17), 0f, 6f);
-            foreach (var lp in new[] { new Vector3(-4, 0, 8), new Vector3(8, 0, 8), new Vector3(-8, 0, -2), new Vector3(8, 0, -2), new Vector3(0, 0, 16), new Vector3(0, 0, -17) })
+            foreach (var lp in new[] { new Vector3(-4, 0, 8), new Vector3(8, 0, 8), new Vector3(-8, 0, -2), new Vector3(8, 0, -2), new Vector3(0, 0, 16), new Vector3(9, 0, -16) })
                 AddLampModel(baseRoot, lp);
 
             // Generator
@@ -2213,31 +2120,36 @@ namespace ZombieSurvival.EditorTools
                 zombieSpawns.Add(NewPoint(points, "ZombieSpawn" + i, p, Quaternion.identity));
             }
 
+            // Buyum nuqtalari hududlar bo'yicha (SurvivalSceneRefs.Zones): har resurs qayerdan topilishi aniq
             var itemSpawns = new List<Transform>();
-            // Boshpana ichida 6 ta
-            for (int i = 0; i < 6; i++)
+            Transform[] ItemZone(string name, int count, float gap, System.Func<Vector3> pick)
             {
-                var p = new Vector3((float)(rng.NextDouble() * 2 - 1) * 15f, 0.1f, (float)(rng.NextDouble() * 2 - 1) * 15f);
-                if (InsideAnyBox(boxes, p, 1.5f)) { i--; continue; }
-                itemSpawns.Add(NewPoint(points, "Item" + itemSpawns.Count, p, Quaternion.identity));
+                var list = new List<Transform>();
+                for (int guard = 0; list.Count < count && guard < 3000; guard++)
+                {
+                    var p = pick(); p.y = 0.1f;
+                    if (InsideAnyBox(boxes, p, 1.2f) || Physics.CheckSphere(p + Vector3.up, 0.8f)) continue;
+                    if (trees.Cast<Transform>().Any(t => Vector3.Distance(t.position, p) < 2f)) continue;
+                    if (itemSpawns.Any(o => Vector3.Distance(o.position, p) < gap)) continue;
+                    var pt = NewPoint(points, name + list.Count, p, Quaternion.identity);
+                    list.Add(pt); itemSpawns.Add(pt);
+                }
+                return list.ToArray();
             }
-            // Tashqarida 20 ta: binolar va yo'llar yonida
-            int guard = 0;
-            while (itemSpawns.Count < 26 && guard++ < 800)
+            float Rnd(float a, float b) => Mathf.Lerp(a, b, (float)rng.NextDouble());
+            Vector3 InRect(Rect r) => new Vector3(Rnd(r.xMin + 2f, r.xMax - 2f), 0, Rnd(r.yMin + 2f, r.yMax - 2f));
+            Vector3 OnStreet()
             {
-                float a = (float)rng.NextDouble() * Mathf.PI * 2f;
-                float r = 22f + (float)rng.NextDouble() * 38f;
-                var p = new Vector3(Mathf.Cos(a) * r, 0.1f, Mathf.Sin(a) * r);
-                if (InsideAnyBox(boxes, p, 2f)) continue;
-                if (Vector3.Distance(p, evacPos) < 12f) continue;
-                bool nearTree = false; // daraxt tagiga tushib qolmasin
-                foreach (Transform tr in trees) if (Vector3.Distance(tr.position, p) < 2f) { nearTree = true; break; }
-                if (nearTree) continue;
-                bool crowded = false;
-                foreach (var other in itemSpawns) if (Vector3.Distance(other.position, p) < 7f) { crowded = true; break; }
-                if (crowded) continue;
-                itemSpawns.Add(NewPoint(points, "Item" + itemSpawns.Count, p, Quaternion.identity));
+                float along = Rnd(21f, 64f) * (rng.NextDouble() < 0.5 ? -1f : 1f), off = Rnd(-4.5f, 4.5f);
+                return rng.NextDouble() < 0.5 ? new Vector3(along, 0, off) : new Vector3(off, 0, along);
             }
+            Physics.SyncTransforms();
+            int yard = 0;
+            var graveItems = ItemZone("ItemGrave", 3, 4f, () => InRect(SurvivalSceneRefs.Zones.grave));
+            var yardItems = ItemZone("ItemYard", 8, 7f, () => InRect(SurvivalSceneRefs.Zones.yards[yard++ % 2]));
+            var streetItems = ItemZone("ItemStreet", 8, 7f, OnStreet);
+            var supplySafe = ItemZone("ItemSafe", 7, 4f, () => new Vector3(Rnd(-15f, 15f), 0, Rnd(-15f, 15f)));
+            var supplyItems = supplySafe.Concat(ItemZone("ItemSupply", 7, 6f, OnStreet)).ToArray();
 
             var generatorPoint = NewPoint(points, "GeneratorPoint", baseRoot.TransformPoint(gen.localPosition), Quaternion.identity);
             var evacPoint = NewPoint(points, "EvacPoint", evacPos, Quaternion.identity);
@@ -2256,6 +2168,7 @@ namespace ZombieSurvival.EditorTools
             refs.playerSpawns = playerSpawns.ToArray();
             refs.zombieSpawns = zombieSpawns.ToArray();
             refs.itemSpawns = itemSpawns.ToArray();
+            refs.yardItems = yardItems; refs.streetItems = streetItems; refs.graveItems = graveItems; refs.supplyItems = supplyItems;
             refs.generatorPoint = generatorPoint;
             refs.evacPoint = evacPoint;
             refs.sceneCamera = sceneCam;
@@ -2264,8 +2177,8 @@ namespace ZombieSurvival.EditorTools
             refs.generatorGlow = glow.GetComponent<Renderer>();
             refs.evacBeam = beam;
             refs.evacLight = evacLight;
-            refs.mapTexture = MakeMapTexture(boxes, graveCenter, 80f);
-            refs.mapHalf = 80f;
+            refs.mapTexture = MapBaker.Bake(MapBaker.MapHalf);
+            refs.mapHalf = MapBaker.MapHalf;
             EditorUtility.SetDirty(refsGo);
 
             // Yomg'ir

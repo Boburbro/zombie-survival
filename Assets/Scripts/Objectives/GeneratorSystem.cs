@@ -37,7 +37,7 @@ namespace ZombieSurvival.Objectives
             {
                 int needB = Mathf.Max(0, GameManager.BatteriesNeeded - gm.Batteries.Value);
                 int needM = Mathf.Max(0, GameManager.MetalNeeded - gm.Metal.Value);
-                gm.AnnounceToRpc($"Not enough parts! Still need {needB} battery and {needM} metal.", who.OwnerClientId);
+                gm.AnnounceToRpc(Loc.Both($"Qismlar yetarli emas! Yana {needB} batareya va {needM} metall kerak.", $"Not enough parts! Still need {needB} batteries and {needM} metal."), who.OwnerClientId);
                 return;
             }
 
@@ -46,7 +46,7 @@ namespace ZombieSurvival.Objectives
             gm.GeneratorOn.Value = true;
             if (stats != null) stats.Repairs.Value++;
             if (ScoreManager.Instance != null) ScoreManager.Instance.AddScore(200);
-            gm.AnnounceRpc("Generator repaired! Power is back on.");
+            gm.AnnounceRpc(gm.HasKeycard.Value ? "Generator repaired! Survive the remaining waves, then run to the helipad." : "Generator repaired! Now find the keycard in the Old Cemetery.");
             gm.GeneratorSoundRpc();
         }
     }

@@ -78,7 +78,7 @@ namespace ZombieSurvival.Player
                     Progress.Value = 0f;
                     health.Revive();
                     if (ScoreManager.Instance != null) ScoreManager.Instance.AddScore(50);
-                    if (GameManager.Instance != null) GameManager.Instance.AnnounceRpc("A teammate was revived!");
+                    if (GameManager.Instance != null) GameManager.Instance.AnnounceRpc(Loc.Both("Sherigingiz oyoqqa turdi!", "A teammate was revived!"));
                 }
             }
             else if (Progress.Value > 0f)

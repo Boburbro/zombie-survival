@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 2119661634440841060}
   - component: {fileID: 6210159117935709456}
   - component: {fileID: 6268343608659847441}
-  - component: {fileID: 3286425014779935757}
+  - component: {fileID: 4849366096369749409}
   m_Layer: 0
   m_Name: Zombie_Tank
   m_TagString: Untagged
@@ -159,7 +159,7 @@ NavMeshAgent:
   m_BaseOffset: 0
   m_WalkableMask: 4294967295
   m_ObstacleAvoidanceType: 1
---- !u!114 &3286425014779935757
+--- !u!114 &4849366096369749409
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -168,7 +168,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 3676078107805221852}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 62ccdcbbc7c9eef32b91b45416e4713f, type: 3}
+  m_Script: {fileID: 11500000, guid: 5e3a866a6f13ff5eb8baef1a9e8633ac, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvival.Zombies.ZombieAI
   ShowTopMostFoldoutHeaderGroup: 1

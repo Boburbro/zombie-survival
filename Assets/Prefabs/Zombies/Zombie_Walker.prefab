@@ -45,7 +45,7 @@ GameObject:
   - component: {fileID: 2262625183347089369}
   - component: {fileID: 4195777742031072810}
   - component: {fileID: 7108633918120399928}
-  - component: {fileID: 5630187854351610902}
+  - component: {fileID: 7802372712353062544}
   m_Layer: 0
   m_Name: Zombie_Walker
   m_TagString: Untagged
@@ -191,7 +191,7 @@ NavMeshAgent:
   m_BaseOffset: 0
   m_WalkableMask: 4294967295
   m_ObstacleAvoidanceType: 1
---- !u!114 &5630187854351610902
+--- !u!114 &7802372712353062544
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -200,7 +200,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 7227437962865440385}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 62ccdcbbc7c9eef32b91b45416e4713f, type: 3}
+  m_Script: {fileID: 11500000, guid: 5e3a866a6f13ff5eb8baef1a9e8633ac, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvival.Zombies.ZombieAI
   ShowTopMostFoldoutHeaderGroup: 1
